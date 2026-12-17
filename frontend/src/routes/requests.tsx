@@ -223,12 +223,9 @@ function Requests() {
           {!isLoading && !isError && requests.length > 0 && (
             <div className="flex items-center justify-between px-6 py-4 border-t border-border">
               <div className="text-sm text-muted-foreground">
-                Showing {pagination.pageIndex * pagination.pageSize + 1} -{' '}
-                {Math.min(
-                  (pagination.pageIndex + 1) * pagination.pageSize,
-                  totalCount,
-                )}{' '}
-                of {totalCount}
+                Showing {requests.length} of {totalCount}
+                {(data?.unreadable?.length ?? 0) > 0 &&
+                  ` (${data?.unreadable?.length} could not be read)`}
               </div>
               <div className="flex items-center gap-2">
                 <button
