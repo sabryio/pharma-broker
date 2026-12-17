@@ -155,7 +155,8 @@ function MatchReview({ match }: { match: MatchRow }) {
   )
 }
 
-function CurationPanel() {
+/** Exported so the curation forms can be driven through the DOM in a case of their own. */
+export function CurationPanel() {
   const { data: masters, isLoading, error } = useMasters()
   const createMaster = useCreateMaster()
 
