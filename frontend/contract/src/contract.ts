@@ -196,6 +196,14 @@ export const MatchRow = z.object({
   request: Request.nullish(),
 })
 
+/** What a review answers: the row's new state, and the time the database wrote it. */
+export const MatchReviewResult = z.object({
+  id: z.number().int(),
+  status: z.enum(['pending', 'confirmed', 'rejected']),
+  notes: z.string().nullish(),
+  reviewed_at: z.string().nullish(),
+})
+
 export const contract = {
   ai: {
     health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
@@ -233,7 +241,7 @@ export const contract = {
   matches: {
     list: oc
       .route({ method: 'GET', path: '/api/matches' })
-      .input(PageInput)
+      .input(PageInput.merge(z.object({ status: z.enum(['all', 'pending', 'confirmed', 'rejected']).optional() })))
       .output(Paginated(MatchRow)),
     run: oc
       .route({ method: 'POST', path: '/api/matches/run' })
@@ -247,7 +255,7 @@ export const contract = {
           notes: z.string().optional(),
         }),
       )
-      .output(MatchRow),
+      .output(MatchReviewResult),
   },
   messages: {
     list: oc

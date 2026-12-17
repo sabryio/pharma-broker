@@ -376,6 +376,18 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         .assert_ok()
         .assert_json_path("status", "confirmed");
 
+    // Red if the status filter stops being applied: the confirmed match would still be in the queue
+    // the reviewer is working through.
+    app.get("/api/matches?status=pending")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    app.get("/api/matches?status=confirmed")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1);
+
     let reviewed_at: Option<String> = laravel::db::table("matches")
         .filter(laravel::db::col("id").eq(1))
         .value("reviewed_at")

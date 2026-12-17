@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::http::pages::{PageQuery, last_page, page_size};
-use crate::models::{Match, Offer, OfferStatus, Request, RequestStatus};
+use crate::http::pages::{last_page, page_size};
+use crate::models::{Match, MatchStatus, Offer, OfferStatus, Request, RequestStatus};
 
 /// A match as the page shows it: the two sides, so the reviewer sees what is being paired without a
 /// second round trip.
@@ -16,12 +16,33 @@ pub struct MatchRow {
     request: Option<Request>,
 }
 
+/// What the matches list can be narrowed by. `all` does not narrow anything, which is what the
+/// page asks for when nobody has picked a status.
+#[laravel::query]
+pub struct MatchFilter {
+    #[default = 20]
+    pub per_page: u64,
+    #[default]
+    pub status: String,
+}
+
 /// The matches, newest first, each with both sides.
-pub async fn index(Query(query): Query<PageQuery>) -> laravel::Result<Json<serde_json::Value>> {
-    let page = Match::query()
-        .order_by(Match::id.desc())
-        .paginate(page_size(query.per_page))
-        .await?;
+pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<serde_json::Value>> {
+    let status = match query.status.as_str() {
+        "pending" => Some(MatchStatus::Pending),
+        "confirmed" => Some(MatchStatus::Confirmed),
+        "rejected" => Some(MatchStatus::Rejected),
+        "all" | "" => None,
+        _ => laravel::abort!(422),
+    };
+
+    let mut listing = Match::query().order_by(Match::id.desc());
+
+    if let Some(status) = status {
+        listing = listing.filter(Match::status.eq(status));
+    }
+
+    let page = listing.paginate(page_size(query.per_page)).await?;
 
     let (total, per_page, current_page) = (page.total(), page.per_page(), page.current_page());
     let matches = page.into_items();
@@ -173,5 +194,6 @@ pub async fn review(matched: Match, Valid(form): Valid<ReviewForm>) -> laravel::
         "id": reviewed.id,
         "status": reviewed.status,
         "notes": reviewed.notes,
+        "reviewed_at": reviewed.reviewed_at,
     })))
 }
