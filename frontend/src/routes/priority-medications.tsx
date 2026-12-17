@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, Loader2, Plus, Trash2 } from 'lucide-react'
+import { AlertCircle, Loader2, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
@@ -88,6 +88,11 @@ function PriorityMedications() {
                 onChange={(event) => setSince(event.target.value)}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
               />
+              {/* The browser's own date field speaks its locale (mm/dd/yyyy here); this says back
+                  which day it took, so a 03/12 typed as 3 December is caught before it is saved. */}
+              <span className="mt-1 block text-xs text-muted-foreground">
+                {since ? `Read as ${formatDate(new Date(since).toISOString())}` : 'dd/mm/yyyy'}
+              </span>
             </label>
             <Button onClick={submit} disabled={add.isPending || !chosen}>
               {add.isPending ? (
@@ -148,11 +153,15 @@ function PriorityMedications() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Stop prioritising ${priority.name}`}
+                        aria-label={`Remove ${priority.name} from the priority list`}
+                        title="Remove from the priority list - the medication stays"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate(priority.id, {
-                            onSuccess: () => toast.success('No longer prioritised'),
+                            onSuccess: () =>
+                              toast.success(
+                                `${priority.name} is no longer prioritised - the medication itself is untouched`,
+                              ),
                             onError: (failure) =>
                               toast.error(
                                 failure instanceof Error ? failure.message : 'Could not remove it',
@@ -160,7 +169,7 @@ function PriorityMedications() {
                           })
                         }
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <X className="h-4 w-4" />
                       </Button>
                     </td>
                   </tr>
