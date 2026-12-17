@@ -177,3 +177,30 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
         .assert_ok()
         .assert_json_count_at("data", 1);
 }
+
+#[laravel::test]
+async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: Application) {
+    // The route's parameter is named for the model, which is the trap this catches: as {weight} the
+    // framework answers "the route has no match_weight parameter" instead of updating anything.
+    let weights = app.get("/api/weights").await.assert_ok().json();
+    let first = weights["data"][0]["id"].as_i64().unwrap();
+
+    app.patch(format!("/api/weights/{first}"))
+        .header("content-type", "application/json")
+        .body(json!({ "weight": 55 }).to_string())
+        .await
+        .assert_ok()
+        .assert_json_path("weight", 55);
+
+    // Red if the range check goes: a score could then be worth more than 100 or less than nothing.
+    app.patch(format!("/api/weights/{first}"))
+        .header("content-type", "application/json")
+        .body(json!({ "weight": 140 }).to_string())
+        .await
+        .assert_status(422);
+
+    app.get("/api/weights")
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.weight", 55);
+}

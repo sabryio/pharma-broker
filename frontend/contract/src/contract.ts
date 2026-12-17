@@ -197,6 +197,16 @@ export const MatchRow = z.object({
   request: Request.nullish(),
 })
 
+/** How much one factor can add to a match score. The factor itself is fixed; only the weight moves. */
+export const MatchWeight = z.object({
+  id: z.number().int(),
+  factor: z.string(),
+  weight: z.number().int().min(0).max(100),
+  description: z.string(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
 /** A medication this shop prioritises. `active_from` absent means it always was one. */
 export const PriorityMedication = z.object({
   id: z.number().int(),
@@ -247,6 +257,15 @@ export const contract = {
       .meta(openapi({ method: 'POST', path: '/api/medications/aliases' }))
       .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))
       .output(z.object({ id: z.number().int(), alias: z.string() })),
+  },
+  weights: {
+    list: oc
+      .meta(openapi({ method: 'GET', path: '/api/weights' }))
+      .output(z.object({ data: z.array(MatchWeight), total: z.number().int() })),
+    update: oc
+      .meta(openapi({ method: 'PATCH', path: '/api/weights/{match_weight}' }))
+      .input(z.object({ match_weight: z.coerce.number().int().positive(), weight: z.number().int().min(0).max(100) }))
+      .output(z.object({ id: z.number().int(), factor: z.string(), weight: z.number().int() })),
   },
   priorityMedications: {
     list: oc
@@ -361,6 +380,7 @@ export type BulkOutcome = z.infer<typeof BulkOutcome>
 export type BulkInput = z.infer<typeof BulkInput>
 export type MatchRow = z.infer<typeof MatchRow>
 export type PriorityMedication = z.infer<typeof PriorityMedication>
+export type MatchWeight = z.infer<typeof MatchWeight>
 export type MatchReviewResult = z.infer<typeof MatchReviewResult>
 export type AiHealth = z.infer<typeof AiHealth>
 export type Chat = z.infer<typeof Chat>

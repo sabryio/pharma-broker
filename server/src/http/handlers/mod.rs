@@ -8,5 +8,6 @@ pub mod offers;
 pub mod people;
 pub mod priority_medications;
 pub mod requests;
+pub mod weights;
 pub mod welcome;
 pub mod whatsclaw_webhooks;

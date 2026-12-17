@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { MatchRow, Message, Offer, Request } from './contract.js'
+import { MatchRow, MatchWeight, Message, Offer, Request } from './contract.js'
 
 const base = process.env.SERVER_URL ?? 'http://127.0.0.1:8000'
 
@@ -18,6 +18,7 @@ const messages = await read('/api/messages?per_page=5')
 const offers = await read('/api/offers?per_page=5')
 const requests = await read('/api/requests?per_page=5')
 const matches = await read('/api/matches?per_page=5')
+const weights = await read('/api/weights')
 
 const page = (name: string, body: unknown, item: z.ZodTypeAny) => {
   const parsed = z.array(item).safeParse((body as { data?: unknown }).data)
@@ -36,5 +37,5 @@ const page = (name: string, body: unknown, item: z.ZodTypeAny) => {
 }
 
 console.log(
-  `ok: messages ${page('messages', messages, Message)}, offers ${page('offers', offers, Offer)}, requests ${page('requests', requests, Request)}, matches ${page('matches', matches, MatchRow)}`,
+  `ok: messages ${page('messages', messages, Message)}, offers ${page('offers', offers, Offer)}, requests ${page('requests', requests, Request)}, matches ${page('matches', matches, MatchRow)}, weights ${page('weights', weights, MatchWeight)}`,
 )

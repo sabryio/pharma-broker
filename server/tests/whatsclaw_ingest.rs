@@ -360,7 +360,9 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         .assert_json_count_at("data", 1)
         .assert_json_path("data.0.offer.medication_name", "اوجمنتين")
         .assert_json_path("data.0.request.medication_name", "اوجمنتين")
-        .assert_json_path("data.0.score", 100);
+        // 80 is the stored weight for the same medication; the price factor adds nothing here
+        // because the request named no target price.
+        .assert_json_path("data.0.score", 80);
 
     // Red if the status stops being validated or reviewed_at stops coming from the database.
     app.patch("/api/matches/1")
@@ -395,4 +397,92 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         .unwrap();
 
     assert!(reviewed_at.is_some(), "reviewed_at was not written");
+}
+
+#[laravel::test]
+async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: Application) {
+    // The shop curates one medication and one spelling of it: posts write "اوجمنتين 1جم", the master
+    // is "اوجمنتين".
+    let master = app
+        .post("/api/medications")
+        .header("content-type", "application/json")
+        .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
+        .await
+        .assert_ok()
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+
+    app.post("/api/medications/aliases")
+        .header("content-type", "application/json")
+        .body(json!({ "alias": "اوجمنتين 1جم", "master_medication_id": master }).to_string())
+        .await
+        .assert_ok();
+
+    for (id, text) in [
+        ("wamid-offer-alias", "متوفر اوجمنتين 1جم 20 علبه سعر 95"),
+        ("wamid-request-master", "محتاج اوجمنتين 5 علب سعر 100"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 1).await;
+
+    // Red if the matcher goes back to comparing names as strings: the two sides are written
+    // differently, so nothing would pair. This is the case that makes the curation work count.
+    app.post("/api/matches/run")
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1);
+
+    // 80 for the same medication plus 20 because the offer asks 95 for a request that will pay 100.
+    app.get("/api/matches")
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.score", 100)
+        .assert_json_path("data.0.notes", "same medication, through its curated spellings");
+}
+
+#[laravel::test]
+async fn two_different_curated_medications_never_pair(app: Application) {
+    for name in ["اوجمنتين", "لوسك"] {
+        app.post("/api/medications")
+            .header("content-type", "application/json")
+            .body(json!({ "name": name }).to_string())
+            .await
+            .assert_ok();
+    }
+
+    for (id, text) in [
+        ("wamid-offer-a", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-request-b", "محتاج لوسك 5 علب سعر 100"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 1).await;
+
+    // Red if resolution ever collapses two curated medications into one.
+    app.post("/api/matches/run")
+        .await
+        .assert_ok()
+        .assert_json_path("added", 0);
 }

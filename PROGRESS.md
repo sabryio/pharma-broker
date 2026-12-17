@@ -19,6 +19,15 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   write; the reading and the media fetch are queued from a task spawned after the response, so a slow
   reader cannot hold up whatsclaw's fan-out to the other endpoints on the session. The whole test
   suite runs green for the first time - `cargo test` across all targets, not just `--lib`.
+- Slice 1z: weights, and the matcher resolves spellings. `match_weights` holds one row per factor
+  with the value the matcher reads, seeded with `same_medication` 80 and `price_within_target` 20;
+  `GET /api/weights` lists them and `PATCH /api/weights/{match_weight}` changes a value between 0 and
+  100. `score()` is replaced, not wrapped: a name now resolves to its master through the curated
+  names and spellings before anything is compared, so a post written as "اوجمنتين 1جم" pairs with one
+  written as "اوجمنتين". A name that is not curated falls back to comparing the strings, so an
+  uncurated shop still matches a post to itself and nothing is guessed about what it meant. The score
+  is the stored weights added up and clamped to 100, and the row says which path it took: "same
+  medication, through its curated spellings" or "same medication name, not yet curated".
 - Slice 1x: priority medications. `priority_medications` holds one row per master medication, with a
   nullable `active_from` that means "from the beginning" when it is empty - the truer statement for a
   medication that was always prioritised than a date invented the day someone typed it in. Three
@@ -112,11 +121,11 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 - Promoting a spelling to be a master's canonical name in one click: rename covers it by typing, so
   this is convenience, not a gap. It needs a decision first - whether the spelling it came from stays
   as an alias or is removed as redundant.
-- The alias lookup in the matcher: `score()` compares the two medication names as strings, so a spelling
-  that is an alias of a master does not match the master's own name yet. The alias table exists and is
-  curated by hand; nothing reads it on the matching path. The weights module is where a name resolves
-  through `medication_aliases` to its master before scoring, and that is the change that makes the
-  curation work count.
+- Quantity in the score: the weights table scores the medication and the price, not the quantity,
+  because a quantity arrives as text ("20 علبه") and parsing it is its own problem. A factor for it
+  belongs here once quantities are numbers.
+- A weights screen: the two routes exist and the contract covers them, but nothing renders them yet.
+  It belongs with analytics rather than the matching page.
 - The offers and requests screens carry five things nobody computes, listed here so the slice that
   rewrites them does not have to rediscover them: the requests filter chips read AI / Open / Fulfilled
   / Urgent while every row says "Active", so the vocabulary drifted and one chip can only return

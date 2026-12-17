@@ -4,7 +4,11 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::http::pages::{last_page, page_size};
-use crate::models::{Match, MatchStatus, Offer, OfferStatus, Request, RequestStatus};
+use std::collections::HashMap;
+
+use crate::models::{
+    MasterMedication, Match, MatchStatus, MatchWeight, MedicationAlias, Offer, OfferStatus, Request, RequestStatus,
+};
 
 /// A match as the page shows it: the two sides, so the reviewer sees what is being paired without a
 /// second round trip.
@@ -89,17 +93,108 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
     })))
 }
 
-/// What the matcher knows how to say today: the two sides name the same medication.
-///
-/// One rule, in one place. The score is 100 for that and there is nothing else yet - the weights
-/// module replaces this function rather than being bolted beside it.
-fn score(offer: &Offer, request: &Request) -> Option<u8> {
-    let same = offer
-        .medication_name
-        .trim()
-        .eq_ignore_ascii_case(request.medication_name.trim());
+/// The medication a name stands for, as the shop has curated it: its own names and every spelling
+/// attached to them. Loaded once per run, because a run scores every offer against every request.
+#[derive(Default)]
+struct Resolver {
+    by_name: HashMap<String, i64>,
+    by_alias: HashMap<String, i64>,
+}
 
-    if same { Some(100) } else { None }
+impl Resolver {
+    async fn load() -> laravel::Result<Self> {
+        let masters = MasterMedication::query().get().await?;
+        let aliases = MedicationAlias::query().get().await?;
+
+        let mut resolver = Resolver::default();
+
+        for master in masters {
+            resolver.by_name.insert(normalise(&master.name), master.id);
+        }
+
+        for alias in aliases {
+            resolver
+                .by_alias
+                .insert(normalise(&alias.alias), alias.master_medication_id);
+        }
+
+        Ok(resolver)
+    }
+
+    /// The master a name names, or nothing when the shop has not curated it. A name that is not
+    /// curated is not a guess: it simply has no medication behind it yet.
+    fn resolve(&self, name: &str) -> Option<i64> {
+        let key = normalise(name);
+
+        self.by_name.get(&key).or_else(|| self.by_alias.get(&key)).copied()
+    }
+}
+
+/// How much each factor can add to a score, read from the table rather than written here, so a
+/// weight is changed in one place and the matcher follows.
+struct Weights {
+    same_medication: i64,
+    price_within_target: i64,
+}
+
+impl Weights {
+    async fn load() -> laravel::Result<Self> {
+        let rows = MatchWeight::query().get().await?;
+        let of = |factor: &str| {
+            rows.iter()
+                .find(|row| row.factor == factor)
+                .map(|row| row.weight)
+                .unwrap_or(0)
+        };
+
+        Ok(Weights {
+            same_medication: of("same_medication"),
+            price_within_target: of("price_within_target"),
+        })
+    }
+}
+
+/// A name as it is compared: trimmed and case-folded, so "اوجمنتين " and "اوجمنتين" are one string.
+fn normalise(name: &str) -> String {
+    name.trim().to_lowercase()
+}
+
+/// A price as a number, or nothing when the post did not name one. The column is a decimal, so this
+/// converts rather than parses.
+fn price(value: &Option<laravel::numeric::Decimal>) -> Option<f64> {
+    value
+        .as_ref()
+        .and_then(|amount| amount.to_string().trim().parse::<f64>().ok())
+}
+
+/// What the two sides are worth together, or nothing when they are not the same medication.
+///
+/// This is the matcher's only rule, in one place: a name resolves to its master through the curated
+/// names and spellings, and two sides pair when they land on the same master. A side whose name is
+/// not curated falls back to comparing the names as strings - an uncurated shop can still match a
+/// post to itself, and nothing is guessed about what it might have meant.
+fn score(offer: &Offer, request: &Request, resolver: &Resolver, weights: &Weights) -> Option<u8> {
+    let offer_master = resolver.resolve(&offer.medication_name);
+    let request_master = resolver.resolve(&request.medication_name);
+
+    let same = match (offer_master, request_master) {
+        (Some(left), Some(right)) => left == right,
+        _ => normalise(&offer.medication_name) == normalise(&request.medication_name),
+    };
+
+    if !same {
+        return None;
+    }
+
+    let mut total = weights.same_medication;
+
+    if let (Some(asked), Some(willing)) = (price(&offer.price), price(&request.target_price))
+        && asked <= willing
+    {
+        total += weights.price_within_target;
+    }
+
+    Some(total.clamp(0, 100) as u8)
 }
 
 /// Pair every active offer with every active request for the same medication, once.
@@ -116,12 +211,14 @@ pub async fn run() -> laravel::Result<Json<serde_json::Value>> {
         .get()
         .await?;
     let existing = Match::query().get().await?;
+    let resolver = Resolver::load().await?;
+    let weights = Weights::load().await?;
 
     let mut added = 0;
 
     for offer in &offers {
         for request in &requests {
-            let Some(score) = score(offer, request) else {
+            let Some(score) = score(offer, request, &resolver, &weights) else {
                 continue;
             };
 
@@ -137,7 +234,15 @@ pub async fn run() -> laravel::Result<Json<serde_json::Value>> {
                 offer_id: offer.id,
                 request_id: request.id,
                 score,
-                notes: Some("same medication name".to_owned()),
+                notes: Some(
+                    match (
+                        resolver.resolve(&offer.medication_name),
+                        resolver.resolve(&request.medication_name)
+                    ) {
+                        (Some(_), Some(_)) => "same medication, through its curated spellings".to_owned(),
+                        _ => "same medication name, not yet curated".to_owned(),
+                    }
+                ),
             })
             .await?;
 
