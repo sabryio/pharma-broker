@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::config::Whatsclaw;
 use crate::http::pages::{MessageQuery, page_size};
 use crate::jobs::ParseMessage;
-use crate::models::{Message, Offer, Request};
+use crate::models::{Message, MessageReading, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
 
 /// One message, with its media flags, for the detail panel.
@@ -129,9 +129,19 @@ pub struct SendForm {
     pub idempotency_key: Option<String>,
 }
 
+/// A message as a list shows it: the row, plus what its readings say. `processed` is computed from
+/// the reading existing rather than stored, so it cannot drift from the reading it describes.
+#[derive(serde::Serialize)]
+pub struct MessageRow {
+    #[serde(flatten)]
+    message: Message,
+    processed: bool,
+    reading_error: Option<String>,
+}
+
 pub async fn index(
     Query(query): Query<MessageQuery>,
-) -> laravel::Result<Json<laravel::pagination::Paginator<Message>>> {
+) -> laravel::Result<Json<laravel::pagination::Paginator<MessageRow>>> {
     let mut messages = Message::query();
 
     if !query.search.trim().is_empty() {
@@ -152,7 +162,45 @@ pub async fn index(
     .paginate(page_size(query.per_page))
     .await?;
 
-    Ok(Json(messages))
+    let (total, per_page, current_page) = (messages.total(), messages.per_page(), messages.current_page());
+    let ids: Vec<i64> = messages.items().iter().map(|message| message.id).collect();
+
+    // One query for the whole page, not one per row.
+    let mut readings: std::collections::HashMap<i64, Option<String>> = std::collections::HashMap::new();
+
+    if !ids.is_empty() {
+        let rows = MessageReading::query()
+            .filter(laravel::db::any(
+                ids.iter().map(|id| MessageReading::message_id.eq(*id)),
+            ))
+            .get()
+            .await?;
+
+        for reading in rows {
+            readings.insert(reading.message_id, reading.error);
+        }
+    }
+
+    let rows = messages
+        .into_items()
+        .into_iter()
+        .map(|message| {
+            let reading = readings.get(&message.id);
+
+            MessageRow {
+                processed: reading.is_some(),
+                reading_error: reading.cloned().flatten(),
+                message,
+            }
+        })
+        .collect();
+
+    Ok(Json(laravel::pagination::Paginator::new(
+        rows,
+        total,
+        per_page,
+        current_page,
+    )))
 }
 
 /// Send one text and record the outcome on a message row.

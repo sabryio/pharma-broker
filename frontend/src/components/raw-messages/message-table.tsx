@@ -49,6 +49,7 @@ import {
   ShoppingCart,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { StatusBadge } from './status-badge'
 import { truncateContent, formatCompactDateTime } from './utils'
 import type { RawMessage, SortField, SortOrder } from './types'
 
@@ -275,6 +276,13 @@ export function MessageTable({
           )
         },
         size: 100,
+      }),
+
+      // Status column
+      columnHelper.accessor('status', {
+        header: 'Status',
+        cell: (info) => <StatusBadge message={info.row.original} compact />,
+        size: 90,
       }),
 
       // Actions column

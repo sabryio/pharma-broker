@@ -43,8 +43,8 @@ export const RawMessageSchema = z.object({
   groupId: z.string().uuid(),
   groupName: z.string().nullable(),
   groupJid: z.string().nullable(),
-  // Computed fields. `status` is gone until the row carries a processed flag: a value nobody
-  // computed is worse than a field that is not there.
+  // Computed from the reading that exists: processed, unprocessed, or error when a reading failed.
+  status: z.string(),
   // Processed items counts
   offerCount: z.number(),
   requestCount: z.number(),

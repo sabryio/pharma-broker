@@ -9,8 +9,12 @@ interface StatusBadgeProps {
   compact?: boolean
 }
 
+/**
+ * Shows what the server computed from the message's readings: `error` when a reading failed,
+ * `processed` when one exists, `unprocessed` when none does yet.
+ */
 export function StatusBadge({ message, compact = false }: StatusBadgeProps) {
-  if (message.error) {
+  if (message.status === 'error') {
     return (
       <Badge
         variant="outline"
@@ -25,7 +29,7 @@ export function StatusBadge({ message, compact = false }: StatusBadgeProps) {
     )
   }
 
-  if (message.processedAt) {
+  if (message.status === 'processed') {
     return (
       <Badge
         variant="outline"

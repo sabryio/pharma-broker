@@ -26,9 +26,12 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
    the two bulk calls (delete, re-read) are on the contract and wired, and the list narrows by
-   search (body, peer, chat) and sorts by time. Still open: the status filter and the date range
-   (both need the row's processed flag or a timestamp comparison the query builder takes as a
-   Timestamp value), mark-processed (needs that flag), and the failed-message list. The Status column is hidden rather than filled with
+   search (body, peer, chat) and sorts by time, and every row says whether it has been read
+   (`processed`, computed from the reading that exists, never stored) and why a reading failed
+   (`reading_error`). The Status column is back, now showing a value the server computed. Still
+   open: filtering by status and by date (the model query builder here has no join or exists, and
+   its timestamp columns will not take a string), mark-processed (which has no meaning now that the
+   flag is derived), and the failed-message list. The Status column is hidden rather than filled with
    "unknown" until that flag exists.
 2. **AI health** - `GET /api/ai/health` from the existing parser seam. Done means: the AI Health page
    shows the model's state instead of an error.

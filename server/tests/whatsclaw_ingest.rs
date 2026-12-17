@@ -77,6 +77,13 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
     wait_for_count("offers", 1).await;
     app.assert_database_has("offers", json!({ "quantity": "20 علبه" }))
         .await;
+
+    // The list says the message has been read, computed from the reading rather than stored.
+    // Red if the flag stops being derived: it would come back false for a message with a reading.
+    app.get("/api/messages")
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.processed", true);
 }
 
 #[laravel::test]

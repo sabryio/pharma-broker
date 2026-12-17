@@ -57,6 +57,12 @@ export const Message = z.object({
   updated_at: z.string(),
 })
 
+/** A message as the list shows it: the row plus what its readings say. */
+export const MessageRow = Message.extend({
+  processed: z.boolean(),
+  reading_error: z.string().nullish(),
+})
+
 export const Offer = z.object({
   id: z.number().int(),
   message_id: z.number().int(),
@@ -117,7 +123,7 @@ export const contract = {
     list: oc
       .route({ method: 'GET', path: '/api/messages' })
       .input(PageInput.merge(MessageFilter))
-      .output(Paginated(Message)),
+      .output(Paginated(MessageRow)),
     get: oc
       .route({ method: 'GET', path: '/api/messages/{message}' })
       .input(MessageId)
@@ -156,6 +162,7 @@ export const contract = {
 
 export type Contract = typeof contract
 export type Message = z.infer<typeof Message>
+export type MessageRow = z.infer<typeof MessageRow>
 export type SendResult = z.infer<typeof SendResult>
 export type Offer = z.infer<typeof Offer>
 export type Request = z.infer<typeof Request>

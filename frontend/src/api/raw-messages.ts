@@ -1,4 +1,4 @@
-import type { Message as MessageRow } from '@contract/contract'
+import type { Message, MessageRow } from '@contract/contract'
 import { contract } from './contract'
 import type { ApiResponse } from '@/schema/api'
 import type {
@@ -14,7 +14,7 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000'
  * participant or group table yet and no processed flag on the row, so those are honest empties:
  * `status` says unknown rather than guessing, and the counts are zero because nothing counts them.
  */
-function toRawMessage(row: MessageRow): RawMessage {
+function toRawMessage(row: Message | MessageRow): RawMessage {
   return {
     id: String(row.id),
     externalId: row.external_id ?? null,
@@ -34,6 +34,16 @@ function toRawMessage(row: MessageRow): RawMessage {
     groupJid: row.chat ?? null,
     offerCount: 0,
     requestCount: 0,
+    // Computed from the reading that exists, never stored: a message is processed when one does.
+    // The detail route answers a bare row, so it cannot say.
+    status:
+      'processed' in row
+        ? row.reading_error
+          ? 'error'
+          : row.processed
+            ? 'processed'
+            : 'unprocessed'
+        : 'unprocessed',
   }
 }
 
