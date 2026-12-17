@@ -18,19 +18,22 @@ pub async fn show(message: Message) -> Json<Message> {
 /// 409 when the reading already produced an offer or a request: those are the shop's work, and
 /// deleting the post under them would leave a row nobody can explain.
 pub async fn destroy(message: Message) -> laravel::Result<Json<serde_json::Value>> {
-    let offers = Offer::query().filter(Offer::message_id.eq(message.id)).count().await?;
-    let requests = Request::query()
-        .filter(Request::message_id.eq(message.id))
-        .count()
-        .await?;
-
-    if offers > 0 || requests > 0 {
+    if message_is_load_bearing(message.id).await? {
         laravel::abort!(409);
     }
 
     message.delete().await?;
 
     Ok(Json(json!({ "deleted": true })))
+}
+
+/// Whether an offer or a request hangs off this message. One rule, used by the single delete and by
+/// the bulk one, so the two cannot drift apart.
+async fn message_is_load_bearing(id: i64) -> laravel::Result<bool> {
+    let offers = Offer::query().filter(Offer::message_id.eq(id)).count().await?;
+    let requests = Request::query().filter(Request::message_id.eq(id)).count().await?;
+
+    Ok(offers > 0 || requests > 0)
 }
 
 /// Read one message again. The reading runs on the queue, so this answers once it is queued rather
@@ -45,6 +48,72 @@ pub async fn reparse(message: Message) -> Json<serde_json::Value> {
     });
 
     Json(json!({ "queued": true, "id": message_id }))
+}
+
+/// Ids to act on in one call.
+#[laravel::input]
+#[validate(anyone)]
+pub struct BulkForm {
+    #[validate(required)]
+    pub ids: Vec<i64>,
+}
+
+/// What became of each id: the ones that worked and the ones that did not, with the code why.
+fn outcome(succeeded: Vec<i64>, failed: Vec<(i64, &'static str)>) -> serde_json::Value {
+    json!({
+        "succeeded": succeeded.iter().map(|id| id.to_string()).collect::<Vec<_>>(),
+        "failed": failed
+            .iter()
+            .map(|(id, code)| json!({ "id": id.to_string(), "error": code }))
+            .collect::<Vec<_>>(),
+    })
+}
+
+/// Delete several messages, each on its own: one that is behind an offer does not stop the rest.
+pub async fn bulk_destroy(Valid(form): Valid<BulkForm>) -> laravel::Result<Json<serde_json::Value>> {
+    let mut succeeded = Vec::new();
+    let mut failed = Vec::new();
+
+    for id in form.ids {
+        let Some(message) = Message::query().filter(Message::id.eq(id)).first().await? else {
+            failed.push((id, "not_found"));
+
+            continue;
+        };
+
+        if message_is_load_bearing(message.id).await? {
+            failed.push((id, "conflict"));
+
+            continue;
+        }
+
+        message.delete().await?;
+        succeeded.push(id);
+    }
+
+    Ok(Json(outcome(succeeded, failed)))
+}
+
+/// Queue a fresh reading for several messages.
+pub async fn bulk_reparse(Valid(form): Valid<BulkForm>) -> laravel::Result<Json<serde_json::Value>> {
+    let mut succeeded = Vec::new();
+    let mut failed = Vec::new();
+
+    for id in form.ids {
+        if Message::query().filter(Message::id.eq(id)).exists().await? {
+            succeeded.push(id);
+
+            laravel::task::spawn(async move {
+                if let Err(error) = (ParseMessage { message_id: id }).dispatch().await {
+                    tracing::error!(%error, message_id = id, "a re-read could not be queued");
+                }
+            });
+        } else {
+            failed.push((id, "not_found"));
+        }
+    }
+
+    Ok(Json(outcome(succeeded, failed)))
 }
 
 /// A text to send: the number as the operator typed it, and the words.

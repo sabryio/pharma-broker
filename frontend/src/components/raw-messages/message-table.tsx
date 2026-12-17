@@ -49,7 +49,6 @@ import {
   ShoppingCart,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { StatusBadge } from './status-badge'
 import { truncateContent, formatCompactDateTime } from './utils'
 import type { RawMessage, SortField, SortOrder } from './types'
 
@@ -276,21 +275,6 @@ export function MessageTable({
           )
         },
         size: 100,
-      }),
-
-      // Status column
-      columnHelper.accessor('processedAt', {
-        header: () => (
-          <button
-            onClick={() => onSort('processed_at')}
-            className="flex items-center gap-1 hover:text-foreground transition-colors"
-          >
-            Status
-            <SortIcon field="processed_at" />
-          </button>
-        ),
-        cell: (info) => <StatusBadge message={info.row.original} compact />,
-        size: 90,
       }),
 
       // Actions column

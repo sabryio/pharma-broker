@@ -33,7 +33,6 @@ export interface CSVColumn {
 const ESSENTIAL_COLUMNS: CSVColumn[] = [
   { header: 'ID', accessor: (msg) => msg.id },
   { header: 'Content', accessor: (msg) => msg.content },
-  { header: 'Status', accessor: (msg) => msg.status },
   { header: 'Timestamp', accessor: (msg) => msg.timestamp },
   { header: 'Group Name', accessor: (msg) => msg.groupName ?? '' },
   { header: 'Participant Name', accessor: (msg) => msg.participantName ?? '' },
@@ -46,7 +45,6 @@ const ALL_COLUMNS: CSVColumn[] = [
   { header: 'ID', accessor: (msg) => msg.id },
   { header: 'External ID', accessor: (msg) => msg.externalId ?? '' },
   { header: 'Content', accessor: (msg) => msg.content },
-  { header: 'Status', accessor: (msg) => msg.status },
   { header: 'Timestamp', accessor: (msg) => msg.timestamp },
   { header: 'Processed At', accessor: (msg) => msg.processedAt ?? '' },
   { header: 'Error', accessor: (msg) => msg.error ?? '' },

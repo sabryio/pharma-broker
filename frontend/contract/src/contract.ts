@@ -98,6 +98,14 @@ export const SendResult = z.object({
 /** One message, named by its id. */
 export const MessageId = z.object({ message: z.coerce.number().int().positive() })
 
+/** What became of each id in a bulk call: the ones that worked and the ones that did not. */
+export const BulkOutcome = z.object({
+  succeeded: z.array(z.string()),
+  failed: z.array(z.object({ id: z.string(), error: z.string() })),
+})
+
+export const BulkInput = z.object({ ids: z.array(z.number().int().positive()) })
+
 export const contract = {
   messages: {
     list: oc
@@ -116,6 +124,14 @@ export const contract = {
       .route({ method: 'POST', path: '/api/messages/{message}/reparse' })
       .input(MessageId)
       .output(z.object({ queued: z.boolean(), id: z.number().int() })),
+    bulkDelete: oc
+      .route({ method: 'POST', path: '/api/messages/bulk/delete' })
+      .input(BulkInput)
+      .output(BulkOutcome),
+    bulkReparse: oc
+      .route({ method: 'POST', path: '/api/messages/bulk/reparse' })
+      .input(BulkInput)
+      .output(BulkOutcome),
     send: oc.route({ method: 'POST', path: '/api/messages/text' }).input(SendInput).output(SendResult),
   },
   offers: {

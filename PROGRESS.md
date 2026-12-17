@@ -24,8 +24,11 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 
 ## Next, in order
 
-1. **Raw messages module** - `GET /api/messages` page + `GET /api/messages/{id}`, delete, re-parse,
-   bulk re-parse. Done means: the raw-messages page lists, opens, deletes and re-parses real rows.
+1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
+   the two bulk calls (delete, re-read) are on the contract and wired. Still open: the list's filters
+   (search, status, dates, sort), mark-processed (which needs a processed flag the row does not
+   carry yet) and the failed-message list. The Status column is hidden rather than filled with
+   "unknown" until that flag exists.
 2. **AI health** - `GET /api/ai/health` from the existing parser seam. Done means: the AI Health page
    shows the model's state instead of an error.
 3. **Participants and groups** - tables for the whatsclaw sender and chat, group sync. Done means:

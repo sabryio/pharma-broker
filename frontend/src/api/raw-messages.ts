@@ -32,7 +32,6 @@ function toRawMessage(row: MessageRow): RawMessage {
     groupId: NIL_UUID,
     groupName: row.group_name,
     groupJid: row.chat,
-    status: 'unknown',
     offerCount: 0,
     requestCount: 0,
   }
