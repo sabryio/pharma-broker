@@ -30,6 +30,13 @@ impl ListQuery {
 /// What a list of messages can be narrowed by. Every field is optional: an absent one does not
 /// narrow anything.
 #[laravel::query]
+pub struct SeriesQuery {
+    /// The zone the series is bucketed in, as an IANA name. Empty means UTC.
+    #[default]
+    pub tz: String,
+}
+
+#[laravel::query]
 pub struct MessageQuery {
     #[default = 20]
     pub per_page: u64,

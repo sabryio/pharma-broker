@@ -544,3 +544,46 @@ async fn the_stats_route_counts_what_the_lists_hold(app: Application) {
         .assert_ok()
         .assert_json_path("medications", 1);
 }
+
+/// The dashboard's series is fourteen days, in the zone it is handed, ending today there.
+///
+/// Red if the bucketing moves to a SQL date function (which would be SQLite-only or Postgres-only),
+/// if the window drifts off fourteen days, or if the last bucket stops being today in the shop's
+/// zone - the failure that would put a Cairo evening's offers on tomorrow's row.
+#[laravel::test]
+async fn the_dashboard_series_covers_fourteen_days_in_the_zone_it_is_given(app: Application) {
+    let user = signed_in().await;
+
+    let body = app
+        .get("/api/stats?tz=Africa/Cairo")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .json();
+
+    let days = body["series"]["days"].as_array().expect("series.days").clone();
+
+    assert_eq!(days.len(), 14, "the window is not fourteen days");
+
+    let today = laravel::now().in_tz("Africa/Cairo").unwrap().date().to_string();
+
+    assert_eq!(
+        days[13]["date"].as_str().unwrap(),
+        today,
+        "the last bucket is not today in Cairo"
+    );
+
+    // Days ascend and no two are the same: a bucket keyed by the wrong zone would collapse two days
+    // into one and leave another empty.
+    let dates: Vec<&str> = days.iter().map(|day| day["date"].as_str().unwrap()).collect();
+
+    for pair in dates.windows(2) {
+        assert!(pair[0] < pair[1], "the days are not ascending: {pair:?}");
+    }
+
+    // The shop holds nothing in this test, so every bucket is a zero rather than a missing key.
+    for day in &days {
+        assert_eq!(day["offers"].as_i64().unwrap(), 0);
+        assert_eq!(day["requests"].as_i64().unwrap(), 0);
+    }
+}

@@ -44,6 +44,16 @@ export const Stats = z.object({
   medications: z.number().int(),
   messages: z.number().int(),
   messages_unread: z.number().int(),
+  // Fourteen days of offers and requests, bucketed by the calendar day in the zone the caller names.
+  series: z.object({
+    days: z.array(
+      z.object({
+        date: z.string(),
+        offers: z.number().int(),
+        requests: z.number().int(),
+      }),
+    ),
+  }),
 })
 
 export const AuditEvent = z.object({
