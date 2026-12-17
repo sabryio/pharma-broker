@@ -11,6 +11,20 @@ pub struct FetchMedia {
     pub message_id: i64,
 }
 
+/// The extension decides the Content-Type the browser gets, so it follows the mime the gateway gave.
+fn extension_for(mime: Option<&str>) -> &'static str {
+    match mime {
+        Some("image/jpeg") => "jpg",
+        Some("image/png") => "png",
+        Some("image/webp") => "webp",
+        Some("video/mp4") => "mp4",
+        Some("audio/ogg") => "ogg",
+        Some("audio/mpeg") => "mp3",
+        Some("application/pdf") => "pdf",
+        _ => "bin",
+    }
+}
+
 #[job]
 impl FetchMedia {
     async fn handle(self, whatsclaw: Section<Whatsclaw>) -> laravel::Result<()> {
@@ -33,7 +47,12 @@ impl FetchMedia {
         .await
         {
             Ok(bytes) => {
-                let path = format!("{}/{}.bin", whatsclaw.media_dir.trim_end_matches('/'), message.id);
+                let extension = extension_for(message.media_mime.as_deref());
+                let path = format!(
+                    "{}/{}.{extension}",
+                    whatsclaw.media_dir.trim_end_matches('/'),
+                    message.id
+                );
 
                 if let Some(parent) = std::path::Path::new(&path).parent() {
                     tokio::fs::create_dir_all(parent).await?;
