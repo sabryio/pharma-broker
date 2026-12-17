@@ -5,6 +5,10 @@ use laravel::http::client;
 pub enum MediaError {
     /// Bigger than the cap. Refused rather than truncated: half a picture is worse than none.
     TooLarge { limit: usize },
+    /// The gateway has no file for this message: unknown id, another session's message, never had
+    /// media, refused media, or bytes swept. All the same 404 (contract §5, `messaging_service.rs:227-246`).
+    /// Terminal for this message - never retried.
+    NotFound,
     /// The session key was refused, the message has no media, or the route failed.
     Failed(String),
 }
@@ -25,6 +29,10 @@ pub async fn fetch(
     .header("x-api-key", session_key)
     .await
     .map_err(|error| MediaError::Failed(error.to_string()))?;
+
+    if response.status() == 404 {
+        return Err(MediaError::NotFound);
+    }
 
     if !response.successful() {
         return Err(MediaError::Failed(format!(
@@ -91,6 +99,31 @@ mod tests {
             let bytes = fetch(&base, "key", "msg-1", 1024).await.unwrap();
 
             assert_eq!(bytes, b"fake-jpeg-bytes");
+        });
+    }
+
+    #[test]
+    fn a_404_is_terminal_rather_than_something_to_retry() {
+        let app = crate::testing::create();
+
+        app.scope(async || {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+
+            tokio::spawn(async move {
+                if let Ok((mut socket, _)) = listener.accept().await {
+                    let mut buffer = [0_u8; 1024];
+                    let _ = socket.read(&mut buffer).await;
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                        .await;
+                    let _ = socket.shutdown().await;
+                }
+            });
+
+            let result = fetch(&format!("http://{address}"), "key", "msg-1", 1024).await;
+
+            assert_eq!(result, Err(MediaError::NotFound));
         });
     }
 

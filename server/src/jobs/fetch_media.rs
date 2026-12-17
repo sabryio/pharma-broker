@@ -16,7 +16,11 @@ impl FetchMedia {
     async fn handle(self, whatsclaw: Section<Whatsclaw>) -> laravel::Result<()> {
         let mut message = Message::find_or_fail(self.message_id).await?;
 
-        if message.media_mime.is_none() && message.media_size_bytes.is_none() {
+        // A message with neither a media descriptor nor a refusal never had media; one with a
+        // refusal already says why it is missing, and the route would only answer 404.
+        if message.media_mime.is_none() && message.media_size_bytes.is_none()
+            || message.media_refused.is_some()
+        {
             return Ok(());
         }
 
@@ -46,6 +50,10 @@ impl FetchMedia {
             }
             Err(MediaError::TooLarge { limit }) => {
                 update!(message { media_error: format!("media is larger than {limit} bytes") }).await?;
+            }
+            Err(MediaError::NotFound) => {
+                // Terminal by contract: the gateway has no file and will not grow one.
+                update!(message { media_error: "the gateway has no file for this message (404)" }).await?;
             }
             Err(MediaError::Failed(error)) => {
                 update!(message { media_error: error }).await?;
