@@ -1058,3 +1058,63 @@ async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
         .assert_json_count_at("data", 1)
         .assert_json_path("unreadable.0", offer_id);
 }
+
+#[laravel::test]
+async fn the_offers_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    for (id, text) in [
+        ("wamid-70", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-71", "متوفر لوسك 10 علبه سعر 60"),
+        ("wamid-72", "متوفر كونجستال 5 علب سعر 30"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("offers", 3).await;
+
+    // One malformed value, the kind the seed produced by accident: a REAL in a whole-number column.
+    let broken: i64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe("select id from offers order by id limit 1".to_owned()))
+            .select()
+            .await?;
+
+        let id = rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0);
+
+        tx.query(AssertSqlSafe(
+            "update offers set confidence = 92.5 where id = ?".to_owned(),
+        ))
+        .bind(id)
+        .statement()
+        .await?;
+
+        Ok(id)
+    })
+    .await
+    .unwrap_or(0);
+
+    // Three rows in the table, two readable: the page shows two and names the third, rather than
+    // failing and showing nothing. Red if the list goes back to decoding the page as a set.
+    app.get("/api/offers")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 2)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 3);
+}

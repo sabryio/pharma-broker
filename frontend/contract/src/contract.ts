@@ -422,7 +422,12 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/offers' }))
       .input(ListInput)
-      .output(Paginated(Offer)),
+      .output(
+        Paginated(Offer).extend({
+          // Ids the server could not decode. Empty is normal; a number here means the page says so.
+          unreadable: z.array(z.number().int()),
+        }),
+      ),
   },
   session: {
     show: oc
