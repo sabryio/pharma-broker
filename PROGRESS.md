@@ -65,6 +65,13 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   worth knowing: `constrained()` pluralises the column name, so `actor_id` pointed at a table called
   `actors` and every insert failed at runtime - it is `references("users")` now; and the route-set
   case went red the moment the route existed, which is what it is for.
+  The frame also caught a wrong number that no test would have: `current_timestamp` writes a
+  zone-less text ("2026-12-17 16:38:17"), a browser reads that as local time, so a decision made at
+  18:38 in Cairo showed as 4:38 PM. Recorded moments now bind `laravel::now().timestamp()`, which
+  carries its zone, and a case asserts the stored text ends with `Z` or `+00:00`. The same write
+  shape is still in `curation.rs` (updated_at), `priority_medications.rs` (created_at/updated_at) and
+  `weights.rs` (updated_at); none of those reach a screen yet, and each is the same two-line fix
+  when it does.
 
 ## Next, in order
 
@@ -154,6 +161,9 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   seven enum-to-screen sites still get fixed, because a raw `pending` is a server code reaching a
   screen with no words around it, which reads as unfinished in any language. The count below is kept
   as the measure of what an Arabic UI would cost, not as a task.
+- `current_timestamp` in three more handlers (see slice 2j): `curation.rs`, `priority_medications.rs`
+  and `weights.rs` write zone-less timestamps. Harmless until one of those columns is shown; the fix
+  is binding `laravel::now().timestamp()`.
 - A strings layer, if the shop ever asks for Arabic. Counted on 17 December
   over the 188 files in `frontend/src` (tests excluded): 480 occurrences of English UI text in JSX and
   in label/placeholder/title/aria-label props, collapsing to 381 distinct strings, plus 171 single-word
