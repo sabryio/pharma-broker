@@ -16,7 +16,7 @@ impl ParseMessage {
     async fn handle(self, parser: Section<AiParser>) -> laravel::Result<()> {
         let message = Message::find_or_fail(self.message_id).await?;
 
-        let Some(reading) = read_message::read(&message.content, &parser).await else {
+        let Some(reading) = read_message::read(message.body.as_deref().unwrap_or_default(), &parser).await else {
             return Ok(());
         };
 

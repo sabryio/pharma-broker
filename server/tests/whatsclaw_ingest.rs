@@ -23,12 +23,16 @@ fn delivery(id: &str, text: &str) -> String {
         "data": { "message": {
             "id": id,
             "provider_message_id": "wamid.provider",
-            "group_jid": "120363000000000000@g.us",
+            "direction": "inbound",
+            "peer": "120363000000000000@g.us",
+            "chat": "group",
             "group_name": "صيدليات الجيزة",
+            "sender": "201000000000@s.whatsapp.net",
+            "sender_number": "201000000000",
             "sender_jid": "201000000000@s.whatsapp.net",
-            "sender_phone": "201000000000",
-            "sender_name": "د. أحمد",
-            "text": text,
+            "kind": "text",
+            "state": null,
+            "body": text,
             "created_at": "2026-12-17T11:27:59Z"
         } }
     })

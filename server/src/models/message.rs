@@ -1,23 +1,42 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
+/// One message whatsclaw stored, keyed on its own id.
 #[model]
 pub struct Message {
     pub id: i64,
-    /// whatsclaw's own id for the stored message. Unique, and the ingest key.
+    /// whatsclaw's id: the ingest key, stable across reconnects and re-pairs.
     pub external_id: String,
     /// WhatsApp's id, which receipts refer to.
-    pub provider_message_id: Option<String>,
-    pub group_jid: String,
-    pub group_name: Option<String>,
+    pub provider_message_id: String,
+    pub direction: String,
+    /// The chat: a number for a 1:1, `<id>@g.us` for a group. Never the sender.
+    pub peer: String,
+    pub chat: String,
+    /// The writer, as a JID. Null for outbound.
+    pub sender: Option<String>,
+    /// The writer's number: null for outbound, and null in a group named only by a LID.
+    pub sender_number: Option<String>,
+    /// Omitted by whatsclaw when unknown.
     pub sender_jid: Option<String>,
-    pub sender_phone: Option<String>,
-    pub sender_name: Option<String>,
-    pub content: String,
-    /// What the message says it carries; the bytes come from GET /api/messages/{id}/media.
-    pub media: Option<String>,
+    /// Omitted by whatsclaw when its cache had no entry.
+    pub group_name: Option<String>,
+    pub kind: String,
+    /// The text, or a media caption. Null when the message has no text.
+    pub body: Option<String>,
+    pub state: Option<String>,
+    pub media_mime: Option<String>,
+    pub media_size_bytes: Option<i64>,
+    pub media_file_name: Option<String>,
+    /// Why media is missing, when it is: too_large, timed_out, unsupported_kind, too_long,
+    /// unavailable or failed.
     pub media_refused: Option<String>,
-    /// The message's own time, as the ISO string the delivery carries.
+    /// Where the fetched bytes were written, once they arrived.
+    pub media_path: Option<String>,
+    pub media_bytes: Option<i64>,
+    /// Why they did not arrive, when they did not.
+    pub media_error: Option<String>,
+    /// When the message happened, per the provider.
     #[column("sent_at")]
     pub sent_iso: Option<String>,
     pub created_at: Timestamp,

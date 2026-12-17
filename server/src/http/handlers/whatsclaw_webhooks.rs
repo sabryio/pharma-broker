@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::actions::session_events::{classify_disconnect, DisconnectAction};
-use crate::jobs::ParseMessage;
+use crate::jobs::{FetchMedia, ParseMessage};
 use crate::models::Message;
 
 /// The webhook envelope: one delivery per event (`webhook_service.rs:52-67`).
@@ -20,32 +20,44 @@ struct Delivery {
     data: serde_json::Value,
 }
 
-/// The stored message inside `data.message`. whatsclaw's field names, with the spellings this
-/// consumer accepts where the contract document leaves them implicit.
+/// `data.message`, key by key per contract §5.1 (`message_log.rs:447-497`). Keys without
+/// `skip_serializing_if` are always present and null when empty; keys with it are omitted entirely,
+/// so an absent `sender_jid` or `group_name` is normal.
 #[derive(Debug, Deserialize)]
 struct Inbound {
-    /// whatsclaw's own id: the ingest key (contract §6).
     id: String,
+    provider_message_id: String,
+    direction: String,
+    peer: String,
+    chat: String,
     #[serde(default)]
-    provider_message_id: Option<String>,
-    #[serde(default, alias = "chat_jid", alias = "chatJid")]
-    group_jid: Option<String>,
+    sender: Option<String>,
     #[serde(default)]
-    group_name: Option<String>,
+    sender_number: Option<String>,
     #[serde(default)]
     sender_jid: Option<String>,
-    #[serde(default, alias = "sender_phone")]
-    sender_number: Option<String>,
-    #[serde(default, alias = "push_name")]
-    sender_name: Option<String>,
-    #[serde(default, alias = "body", alias = "content")]
-    text: Option<String>,
     #[serde(default)]
-    media: Option<serde_json::Value>,
+    group_name: Option<String>,
+    kind: String,
     #[serde(default)]
-    media_refused: Option<serde_json::Value>,
+    body: Option<String>,
     #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    media: Option<Media>,
+    #[serde(default)]
+    media_refused: Option<String>,
     created_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Media {
+    #[serde(default)]
+    mime: Option<String>,
+    #[serde(default)]
+    size_bytes: Option<i64>,
+    #[serde(default)]
+    file_name: Option<String>,
 }
 
 pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>> {
@@ -117,23 +129,30 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
 
     let stored = create!(Message {
         external_id: &message.id,
-        provider_message_id: message.provider_message_id.clone(),
-        group_jid: message
-            .group_jid
-            .as_deref()
-            .unwrap_or("unknown"),
-        group_name: message.group_name.clone(),
+        provider_message_id: &message.provider_message_id,
+        direction: &message.direction,
+        peer: &message.peer,
+        chat: &message.chat,
+        sender: message.sender.clone(),
+        sender_number: message.sender_number.clone(),
         sender_jid: message.sender_jid.clone(),
-        sender_phone: message.sender_number.clone(),
-        sender_name: message.sender_name.clone(),
-        content: message.text.as_deref().unwrap_or_default(),
-        media: message.media.as_ref().map(serde_json::Value::to_string),
-        media_refused: message.media_refused.as_ref().map(serde_json::Value::to_string),
+        group_name: message.group_name.clone(),
+        kind: &message.kind,
+        body: message.body.clone(),
+        state: message.state.clone(),
+        media_mime: message.media.as_ref().and_then(|media| media.mime.clone()),
+        media_size_bytes: message.media.as_ref().and_then(|media| media.size_bytes),
+        media_file_name: message.media.as_ref().and_then(|media| media.file_name.clone()),
+        media_refused: message.media_refused.clone(),
         sent_iso: message.created_at.clone(),
     })
     .await?;
 
     ParseMessage { message_id: stored.id }.dispatch().await?;
+
+    if stored.media_mime.is_some() || stored.media_size_bytes.is_some() {
+        FetchMedia { message_id: stored.id }.dispatch().await?;
+    }
 
     Ok(Json(json!({ "status": "accepted", "id": stored.id })))
 }

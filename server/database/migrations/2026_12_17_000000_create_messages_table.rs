@@ -1,23 +1,35 @@
 use laravel::db::Transaction;
 
+/// The message as whatsclaw stores it (`apps/backend/docs/consumer-contract.md` §5.1, serialised
+/// from `message_log.rs:447-497`): `peer` is the chat, `sender` is the writer, and the two are kept
+/// apart so a group post is never attributed to the group.
 pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("messages", |table| {
             table.id();
             table.string("external_id").unique();
-            table.string("provider_message_id").nullable();
-            table.string("group_jid");
-            table.string("group_name").nullable();
+            table.string("provider_message_id");
+            table.string("direction");
+            table.string("peer");
+            table.string("chat");
+            table.string("sender").nullable();
+            table.string("sender_number").nullable();
             table.string("sender_jid").nullable();
-            table.string("sender_phone").nullable();
-            table.string("sender_name").nullable();
-            table.text("content");
-            table.string("media").nullable();
+            table.string("group_name").nullable();
+            table.string("kind");
+            table.text("body").nullable();
+            table.string("state").nullable();
+            table.string("media_mime").nullable();
+            table.big_integer("media_size_bytes").nullable();
+            table.string("media_file_name").nullable();
             table.string("media_refused").nullable();
+            table.string("media_path").nullable();
+            table.big_integer("media_bytes").nullable();
+            table.string("media_error").nullable();
             table.string("sent_at").nullable();
             table.timestamps();
 
-            table.index(["group_jid", "created_at"]);
+            table.index(["peer", "created_at"]);
         })
         .await
 }
