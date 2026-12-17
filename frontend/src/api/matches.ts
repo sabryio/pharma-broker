@@ -13,6 +13,11 @@ export type MatchStatus = MatchRow['status']
 /** One page of pairings and where it sits, so the page's pager reads the server's own count. */
 export interface MatchPage {
   matches: MatchRow[]
+  /**
+   * Ids of rows the server could not read. Empty is normal; a number here means the page has to say
+   * so, because a list that quietly returns nine of ten is the same lie as one that returns none.
+   */
+  unreadable: number[]
   total: number
   currentPage: number
   lastPage: number
@@ -26,6 +31,7 @@ export async function getMatches(
 
   return {
     matches: result.data,
+    unreadable: result.unreadable,
     total: result.total,
     currentPage: result.current_page,
     lastPage: result.last_page,

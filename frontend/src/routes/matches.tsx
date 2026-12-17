@@ -116,6 +116,17 @@ function Matches() {
           </Button>
         </div>
 
+        {(data?.unreadable.length ?? 0) > 0 && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">
+              {data?.unreadable.length} {data?.unreadable.length === 1 ? 'pairing' : 'pairings'} could
+              not be read and {data?.unreadable.length === 1 ? 'is' : 'are'} not shown here. The rows
+              are still in the shop's data; something in them is in a shape this version cannot read.
+              The ids are {data?.unreadable.join(', ')}.
+            </p>
+          </div>
+        )}
+
         <div className="glass-card overflow-hidden rounded-xl">
           {isLoading ? (
             <div className="flex h-64 items-center justify-center">

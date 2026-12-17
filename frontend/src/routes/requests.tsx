@@ -143,6 +143,18 @@ function Requests() {
           ))}
         </div>
 
+        {/* A row the server could not read is named, not dropped: a list that quietly returns nine of
+            ten is the same lie as one that returns none. */}
+        {(data?.unreadable?.length ?? 0) > 0 && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">
+              {data?.unreadable?.length} {data?.unreadable?.length === 1 ? 'row' : 'rows'} could not be
+              read and {data?.unreadable?.length === 1 ? 'is' : 'are'} not shown. The rest of the list is
+              unaffected. The ids are {data?.unreadable?.join(', ')}.
+            </p>
+          </div>
+        )}
+
         {/* Table */}
         <div className="glass-card rounded-xl overflow-hidden">
           {isLoading ? (
