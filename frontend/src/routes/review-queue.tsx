@@ -88,17 +88,17 @@ function PendingMatches() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-foreground">
-                      {match.offer?.medicationName ?? match.request?.medicationName ?? '—'}
+                      {match.offer?.medication_name ?? match.request?.medication_name ?? '—'}
                       <span className="ml-3 text-xs text-muted-foreground">score {match.score}</span>
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      Offer: {match.offer ? sideLine(match.offer.quantity, match.offer.price, 'at') : 'gone'}
+                      Offer: {match.offer ? sideLine(match.offer.quantity ?? null, match.offer.price ?? null, 'at') : 'gone'}
                       <span className="mx-2">·</span>
                       Request:{' '}
-                      {match.request ? sideLine(match.request.quantity, match.request.price, 'up to') : 'gone'}
+                      {match.request ? sideLine(match.request.quantity ?? null, match.request.target_price ?? null, 'up to') : 'gone'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Paired {formatDateTime(match.createdAt)}
+                      Paired {formatDateTime(match.created_at)}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -220,7 +220,7 @@ function CurationPanel() {
         ) : (
           <ul className="divide-y divide-border/50">
             {(masters ?? []).map((master) => (
-              <MasterRow key={master.id} id={master.id} name={master.name} form={master.form} />
+              <MasterRow key={master.id} id={master.id} name={master.name} form={master.form ?? null} />
             ))}
           </ul>
         )}

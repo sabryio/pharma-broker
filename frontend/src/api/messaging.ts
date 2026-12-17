@@ -1,3 +1,5 @@
+import type { SendResult } from '@contract/contract'
+
 import { contract } from './contract'
 
 /**
@@ -13,16 +15,12 @@ export interface SendMessageRequest {
 }
 
 /**
- * Response from send message operation
+ * What the send screen reports. It is the contract's `SendResult` narrowed to what the toast shows -
+ * the message id comes from the server, and success/error/code are the page's own reading of it.
  */
-export interface SendMessageResponse {
-  /** Whether the message was sent successfully */
+export type SendMessageResponse = Pick<SendResult, 'message_id'> & {
   success: boolean
-  /** Message ID on success */
-  message_id?: string
-  /** Why it failed, in words the screen can show */
   error?: string
-  /** Why it failed, as a code: unauthorized, session_gone, bad_request, rate_limited, unavailable, failed */
   code?: string
 }
 

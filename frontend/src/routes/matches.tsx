@@ -112,22 +112,22 @@ function Matches() {
                     className="border-b border-border/50 transition-colors hover:bg-secondary/30"
                   >
                     <td className="px-6 py-4 text-sm font-medium text-foreground">
-                      {match.offer?.medicationName ?? match.request?.medicationName ?? '—'}
+                      {match.offer?.medication_name ?? match.request?.medication_name ?? '—'}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {match.offer
-                        ? offerLine(match.offer.quantity, match.offer.price)
+                        ? offerLine(match.offer.quantity ?? null, match.offer.price ?? null)
                         : 'the offer is gone'}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {match.request
-                        ? requestLine(match.request.quantity, match.request.price)
+                        ? requestLine(match.request.quantity ?? null, match.request.target_price ?? null)
                         : 'the request is gone'}
                     </td>
                     <td className="px-6 py-4 text-sm text-teal">{match.score}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">{match.status}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {formatDateTime(match.createdAt)}
+                      {formatDateTime(match.created_at)}
                     </td>
                   </tr>
                 ))}

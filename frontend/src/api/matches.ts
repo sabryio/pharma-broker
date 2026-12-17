@@ -1,38 +1,21 @@
+import type { MatchReviewResult, MatchRow } from '@contract/contract'
+
 import { contract } from './contract'
 
-/** One side of a pairing as the server answers it: what a shop offered, or what it asked for. */
-export interface MatchSide {
-  id: number
-  medicationName: string
-  quantity: string | null
-  price: string | null
-  status: string
-}
+/**
+ * The matches the server answers, as the server names them. No parallel interface: the contract owns
+ * the shape, and the page reads `row.offer.medication_name` rather than a renamed copy of it.
+ */
+export type Match = MatchRow
 
-export type MatchStatus = 'pending' | 'confirmed' | 'rejected'
+export type MatchStatus = MatchRow['status']
 
-/** A pairing the matcher proposed, with both sides, because that is what the reviewer judges. */
-export interface Match {
-  id: number
-  score: number
-  status: MatchStatus
-  notes: string | null
-  reviewedAt: string | null
-  createdAt: string
-  offer: MatchSide | null
-  request: MatchSide | null
-}
-
+/** One page of pairings and where it sits, so the page's pager reads the server's own count. */
 export interface MatchPage {
-  matches: Match[]
+  matches: MatchRow[]
   total: number
   currentPage: number
   lastPage: number
-}
-
-/** What the matcher answers: how many pairs this run added, which a second run makes zero. */
-export interface MatchRunResult {
-  added: number
 }
 
 export async function getMatches(
@@ -42,40 +25,15 @@ export async function getMatches(
   const result = await contract().matches.list({ page, per_page: perPage, status })
 
   return {
+    matches: result.data,
     total: result.total,
     currentPage: result.current_page,
     lastPage: result.last_page,
-    matches: result.data.map((row) => ({
-      id: row.id,
-      score: row.score,
-      status: row.status,
-      notes: row.notes ?? null,
-      reviewedAt: row.reviewed_at ?? null,
-      createdAt: row.created_at,
-      offer: row.offer
-        ? {
-            id: row.offer.id,
-            medicationName: row.offer.medication_name,
-            quantity: row.offer.quantity ?? null,
-            price: row.offer.price ?? null,
-            status: row.offer.status,
-          }
-        : null,
-      request: row.request
-        ? {
-            id: row.request.id,
-            medicationName: row.request.medication_name,
-            quantity: row.request.quantity ?? null,
-            price: row.request.target_price ?? null,
-            status: row.request.status,
-          }
-        : null,
-    })),
   }
 }
 
 /** Pair the offers and requests already read. Answers how many pairs it added. */
-export async function runMatcher(): Promise<MatchRunResult> {
+export async function runMatcher(): Promise<{ added: number }> {
   return contract().matches.run()
 }
 
@@ -84,8 +42,6 @@ export async function reviewMatch(
   id: number,
   status: MatchStatus,
   notes?: string,
-): Promise<{ id: number; status: MatchStatus; reviewedAt: string | null }> {
-  const result = await contract().matches.review({ match: id, status, notes })
-
-  return { id: result.id, status: result.status, reviewedAt: result.reviewed_at ?? null }
+): Promise<MatchReviewResult> {
+  return contract().matches.review({ match: id, status, notes })
 }

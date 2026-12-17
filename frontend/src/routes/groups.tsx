@@ -68,7 +68,7 @@ function Groups() {
                     className="border-b border-border/50 transition-colors hover:bg-secondary/30"
                   >
                     <td className="px-6 py-4 text-sm font-medium text-foreground">
-                      {group.name}
+                      {group.name ?? group.jid}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       <span className="inline-flex items-center gap-2">
@@ -84,7 +84,7 @@ function Groups() {
                       {group.jid}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {formatDateTime(group.firstSeen)}
+                      {formatDateTime(group.created_at)}
                     </td>
                   </tr>
                 ))}

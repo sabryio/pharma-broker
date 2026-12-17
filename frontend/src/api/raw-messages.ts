@@ -1,4 +1,4 @@
-import type { Message, MessageRow } from '@contract/contract'
+import type { BulkOutcome, Message, MessageRow } from '@contract/contract'
 import { contract } from './contract'
 import type { ApiResponse } from '@/schema/api'
 import type {
@@ -47,25 +47,8 @@ function toRawMessage(row: Message | MessageRow): RawMessage {
   }
 }
 
-// =============================================================================
-// Types for Bulk Operations
-// =============================================================================
-
-/**
- * Individual failure in a bulk operation
- */
-export interface BulkOperationFailure {
-  id: string
-  error: string
-}
-
-/**
- * Response from bulk operations containing succeeded and failed items
- */
-export interface BulkOperationResult {
-  succeeded: string[]
-  failed: BulkOperationFailure[]
-}
+/** What a bulk call answers: the ids that worked and the ones that did not, as the contract says. */
+export type BulkOperationResult = BulkOutcome
 
 // =============================================================================
 // Query Functions
