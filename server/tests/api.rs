@@ -330,29 +330,72 @@ async fn every_api_route_answers_401_without_a_session(app: Application) {
     );
 }
 
-#[laravel::test]
-async fn the_server_declares_no_api_route_the_contract_does_not(_app: Application) {
+/// The (method, path) pairs src/routes/api.rs registers, read from its source.
+fn registered_api_routes() -> Vec<(String, String)> {
     const API_ROUTES: &str = include_str!("../src/routes/api.rs");
 
-    // The framework keeps its route table private, so the router cannot be walked from a test. This
-    // is the next best thing and it catches the case that matters: a route registered on the server
-    // that nobody declared, which is exactly the route that gets added in a hurry without a guard -
-    // it would be invisible to the 401 sweep above, because that sweep walks the contract.
-    let registered = API_ROUTES
-        .lines()
-        .filter(|line| {
-            let trimmed = line.trim_start();
-            trimmed.starts_with("route.get(")
-                || trimmed.starts_with("route.post(")
-                || trimmed.starts_with("route.patch(")
-                || trimmed.starts_with("route.delete(")
-        })
-        .count();
+    // A registration can wrap onto several lines (the priority-medication delete does), so this
+    // scans whole segments rather than single lines.
+    API_ROUTES
+        .split("route.")
+        .skip(1)
+        .filter_map(|segment| {
+            let method = ["get", "post", "patch", "delete"]
+                .into_iter()
+                .find(|verb| segment.starts_with(&format!("{verb}(")))?;
+            let path = segment.split('"').nth(1)?.to_owned();
 
-    let declared = declared_api_routes().len();
+            Some((method.to_uppercase(), path))
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn the_server_registers_exactly_the_routes_the_contract_declares(_app: Application) {
+    // The framework keeps its route table private, so a test cannot walk the router. This compares
+    // the two declarations instead, as SETS rather than counts: two counts can match while a route is
+    // swapped for another, and the case that matters is a route registered on the server that nobody
+    // declared - it would be invisible to the 401 sweep above, which walks the contract.
+    let mut registered = registered_api_routes();
+    let mut declared: Vec<(String, String)> = declared_api_routes()
+        .into_iter()
+        .map(|(method, path)| (method, path.trim_start_matches("/api").to_owned()))
+        .collect();
+
+    registered.sort();
+    declared.sort();
+
+    assert_eq!(registered, declared);
+}
+
+#[laravel::test]
+async fn a_wrong_password_and_an_unknown_address_answer_the_same_thing(app: Application) {
+    User::factory().create().await.unwrap();
+
+    // The point is not that the two differ - it is that they do not. A login that says "no such
+    // user" tells an attacker which addresses exist; one that says "wrong password" tells them the
+    // account is real. This case fails if either answer ever starts distinguishing them.
+    let known = app
+        .post("/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("email=someone@example.com&password=wrong".to_owned())
+        .await;
+
+    let unknown = app
+        .post("/login")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body("email=nobody@example.com&password=wrong".to_owned())
+        .await;
 
     assert_eq!(
-        registered, declared,
-        "src/routes/api.rs registers {registered} routes but the contract declares {declared}"
+        known.status(),
+        unknown.status(),
+        "the two failures answer different statuses"
+    );
+    assert_eq!(known.text(), unknown.text(), "the two failures answer different bodies");
+    assert_eq!(
+        known.header("location"),
+        unknown.header("location"),
+        "the two failures send the browser to different places"
     );
 }
