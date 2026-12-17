@@ -21,8 +21,10 @@ const STATE_TEXT: Record<AiHealth['state'], string> = {
 const STATE_NOTE: Record<AiHealth['state'], string> = {
   // Written for the pharmacist, not for whoever wrote the code: there is no Settings screen for
   // the model yet, so naming an environment variable here would be an instruction they cannot take.
+  // A card that says something is missing has to agree with every figure below it: the model name and
+  // the last reading stay on the page, so the sentence has to place them in time rather than deny them.
   no_model:
-    'No model is configured, so nothing will be read. Messages still arrive and are stored, but no offer or request comes out of them until whoever installed this system sets the model up.',
+    'No model is configured now, so nothing new will be read. Messages still arrive and are stored. The figures below are from readings made earlier, by a model that is no longer configured.',
   failing: 'The last message could not be read. The error is below.',
   idle: 'Nothing has been read yet. The state below fills in as messages arrive.',
   answering: 'A model is configured and the last message was read.',

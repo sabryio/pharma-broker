@@ -15,9 +15,14 @@ export const Route = createFileRoute('/matches')({
 
 const PER_PAGE = 20
 
-/** What a shop wrote about the medicine: its strength when the post named one. */
+/**
+ * What a shop wrote about the medicine: its strength when the post named one.
+ *
+ * An absent value is the app's own dash, not an English sentence: the row is Arabic data and the
+ * screens have no strings layer, so a sentence here would be the only English words in the row.
+ */
 function strength(concentration: string | null | undefined): string {
-  return concentration ? concentration : 'no strength written'
+  return concentration ? concentration : '—'
 }
 
 /**
@@ -179,7 +184,7 @@ function Matches() {
                             <li key={match.id} className="flex items-center gap-2">
                               <Input
                                 className="h-8 w-28"
-                                placeholder="not agreed"
+                                placeholder="—"
                                 inputMode="decimal"
                                 value={prices[match.id] ?? match.agreed_price ?? ''}
                                 onChange={(event) =>
