@@ -6,6 +6,7 @@ mod message;
 mod message_reading;
 mod offer;
 mod participant;
+mod priority_medication;
 mod request;
 mod user;
 
@@ -17,5 +18,6 @@ pub use message::Message;
 pub use message_reading::{MessageReading, ReadingKind, ReadingSource};
 pub use offer::{Offer, OfferStatus};
 pub use participant::Participant;
+pub use priority_medication::PriorityMedication;
 pub use request::{Request, RequestStatus};
 pub use user::{User, UserFactory};

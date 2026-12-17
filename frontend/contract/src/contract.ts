@@ -197,6 +197,17 @@ export const MatchRow = z.object({
   request: Request.nullish(),
 })
 
+/** A medication this shop prioritises. `active_from` absent means it always was one. */
+export const PriorityMedication = z.object({
+  id: z.number().int(),
+  master_medication_id: z.number().int(),
+  active_from: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  name: z.string(),
+  form: z.string().nullish(),
+})
+
 /** What a review answers: the row's new state, and the time the database wrote it. */
 export const MatchReviewResult = z.object({
   id: z.number().int(),
@@ -236,6 +247,30 @@ export const contract = {
       .meta(openapi({ method: 'POST', path: '/api/medications/aliases' }))
       .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))
       .output(z.object({ id: z.number().int(), alias: z.string() })),
+  },
+  priorityMedications: {
+    list: oc
+      .meta(openapi({ method: 'GET', path: '/api/priority-medications' }))
+      .output(z.object({ data: z.array(PriorityMedication), total: z.number().int() })),
+    create: oc
+      .meta(openapi({ method: 'POST', path: '/api/priority-medications' }))
+      .input(
+        z.object({
+          master_medication_id: z.number().int().positive(),
+          active_from: z.string().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          id: z.number().int(),
+          master_medication_id: z.number().int(),
+          active_from: z.string().nullish(),
+        }),
+      ),
+    remove: oc
+      .meta(openapi({ method: 'DELETE', path: '/api/priority-medications/{priority_medication}' }))
+      .input(z.object({ priority_medication: z.coerce.number().int().positive() }))
+      .output(z.object({ deleted: z.boolean() })),
   },
   participants: {
     list: oc
@@ -325,6 +360,7 @@ export type MessageId = z.infer<typeof MessageId>
 export type BulkOutcome = z.infer<typeof BulkOutcome>
 export type BulkInput = z.infer<typeof BulkInput>
 export type MatchRow = z.infer<typeof MatchRow>
+export type PriorityMedication = z.infer<typeof PriorityMedication>
 export type MatchReviewResult = z.infer<typeof MatchReviewResult>
 export type AiHealth = z.infer<typeof AiHealth>
 export type Chat = z.infer<typeof Chat>

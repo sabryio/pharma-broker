@@ -6,6 +6,7 @@ pub mod media;
 pub mod messages;
 pub mod offers;
 pub mod people;
+pub mod priority_medications;
 pub mod requests;
 pub mod welcome;
 pub mod whatsclaw_webhooks;

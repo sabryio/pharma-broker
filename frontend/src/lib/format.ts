@@ -19,3 +19,22 @@ export function formatDateTime(iso: string | null | undefined): string {
     timeStyle: 'short',
   }).format(at)
 }
+
+/**
+ * A calendar day as a person reads it, in the browser's timezone. For a value that is a day rather
+ * than a moment - "prioritised since this date" - a time would be an invention, and midnight UTC
+ * would show up as the previous evening in Cairo.
+ */
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) {
+    return '—'
+  }
+
+  const at = new Date(iso)
+
+  if (Number.isNaN(at.getTime())) {
+    return '—'
+  }
+
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(at)
+}

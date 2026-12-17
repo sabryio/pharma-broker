@@ -19,6 +19,13 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   write; the reading and the media fetch are queued from a task spawned after the response, so a slow
   reader cannot hold up whatsclaw's fan-out to the other endpoints on the session. The whole test
   suite runs green for the first time - `cargo test` across all targets, not just `--lib`.
+- Slice 1x: priority medications. `priority_medications` holds one row per master medication, with a
+  nullable `active_from` that means "from the beginning" when it is empty - the truer statement for a
+  medication that was always prioritised than a date invented the day someone typed it in. Three
+  routes: the list carries the medication's name and form in one response, marking a medication twice
+  is 409 and an unknown one 404, and removing a priority leaves the medication alone. The page picks
+  from the medications already named, takes an optional date, and shows "from the beginning" when
+  there is none.
 - Slice 1l: the matcher. `GET /api/matches` answers each pairing with both sides in one response,
   `POST /api/matches/run` pairs every active offer with every active request for the same medication
   and answers how many it added (a second run adds nothing - the test pins that), `PATCH
@@ -110,6 +117,12 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   curated by hand; nothing reads it on the matching path. The weights module is where a name resolves
   through `medication_aliases` to its master before scoring, and that is the change that makes the
   curation work count.
+- The offers and requests screens carry five things nobody computes, listed here so the slice that
+  rewrites them does not have to rediscover them: the requests filter chips read AI / Open / Fulfilled
+  / Urgent while every row says "Active", so the vocabulary drifted and one chip can only return
+  nothing; the Urgent column is always blank because `urgency_level` is hardcoded 'Normal'; and
+  `participant_id`, `group_id` and `confirmed_match_count` are a nil UUID, a nil UUID and 0 from the
+  adapter. A column that can never show anything is a figure nobody computes, only quieter.
 - A smaller tree to hand over: `assets/` is 21 MB of 34 marketing PNGs (largest
   `egyptian_pharmacy_interior.png` 1.2 MB, `nile_pharma_network.png` 1.0 MB, `hero_banner.png` 856 KB),
   and with history `.git` is 30 MB, which is why a full bundle is 25 MB and cannot be attached. Not a
