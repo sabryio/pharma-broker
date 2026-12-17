@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::actions::session_events::{DisconnectAction, classify_disconnect};
 use crate::jobs::{FetchMedia, ParseMessage};
-use crate::models::Message;
+use crate::models::{Chat, Message, Participant};
 
 /// The webhook envelope: one delivery per event (`webhook_service.rs:52-67`).
 #[derive(Debug, Deserialize)]
@@ -112,6 +112,40 @@ pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>>
     }
 }
 
+/// The participant row for a JID, created the first time that person writes. A later message fills
+/// in a name or a number that an earlier one did not carry.
+async fn participant_for(jid: &str, number: Option<&str>, name: Option<&str>) -> laravel::Result<i64> {
+    if let Some(existing) = Participant::query().filter(Participant::jid.eq(jid)).first().await? {
+        return Ok(existing.id);
+    }
+
+    let created = create!(Participant {
+        jid,
+        number: number.map(str::to_owned),
+        name: name.map(str::to_owned),
+    })
+    .await?;
+
+    Ok(created.id)
+}
+
+/// The chat row for a JID. `group` is decided by the JID's shape, not by whether a name arrived:
+/// a group whose name the gateway did not know is still a group.
+async fn chat_for(jid: &str, name: Option<&str>, group: bool) -> laravel::Result<i64> {
+    if let Some(existing) = Chat::query().filter(Chat::jid.eq(jid)).first().await? {
+        return Ok(existing.id);
+    }
+
+    let created = create!(Chat {
+        jid,
+        kind: if group { "group" } else { "direct" },
+        name: name.map(str::to_owned),
+    })
+    .await?;
+
+    Ok(created.id)
+}
+
 async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> {
     let Ok(message) = serde_json::from_value::<Inbound>(delivery.data.get("message").cloned().unwrap_or_default())
     else {
@@ -126,6 +160,23 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         return Ok(Json(json!({ "status": "duplicate", "message_id": message.id })));
     }
 
+    // The writer and the conversation as rows, so a page names them once instead of parsing the
+    // wire strings. The same person in two groups is one participant and two chats: the identity is
+    // the JID, and which group a message came from is the message's chat, not the participant's.
+    let participant_id = match message.sender_jid.as_deref() {
+        Some(jid) => Some(participant_for(jid, message.sender_number.as_deref(), message.sender.as_deref()).await?),
+        None => None,
+    };
+
+    let chat_id = Some(
+        chat_for(
+            &message.chat,
+            message.group_name.as_deref(),
+            message.chat.ends_with("@g.us"),
+        )
+        .await?,
+    );
+
     let stored = create!(Message {
         external_id: Some(message.id.clone()),
         provider_message_id: Some(message.provider_message_id.clone()),
@@ -136,6 +187,8 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         sender_number: message.sender_number.clone(),
         sender_jid: message.sender_jid.clone(),
         group_name: message.group_name.clone(),
+        participant_id,
+        chat_id,
         kind: &message.kind,
         body: message.body.clone(),
         state: message.state.clone(),

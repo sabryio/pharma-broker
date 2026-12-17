@@ -281,3 +281,38 @@ async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
         .assert_ok()
         .assert_json_count_at("data", 2);
 }
+
+#[laravel::test]
+async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: Application) {
+    for (delivery_id, chat, group) in [
+        ("wamid-40", "120363000000000001@g.us", "صيدليات الجيزة"),
+        ("wamid-41", "120363000000000002@g.us", "صيدليات المهندسين"),
+    ] {
+        let mut body = serde_json::from_str::<serde_json::Value>(&delivery(delivery_id, "متوفر اوجمنتين")).unwrap();
+        body["data"]["message"]["chat"] = json!(chat);
+        body["data"]["message"]["peer"] = json!(chat);
+        body["data"]["message"]["group_name"] = json!(group);
+        let body = body.to_string();
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("messages", 2).await;
+
+    // Red if the identity stops being the JID: the same writer would be duplicated, or the two
+    // groups would collapse into one chat.
+    let participants: u64 = laravel::db::table("participants").count().await.unwrap();
+    let chats: u64 = laravel::db::table("chats").count().await.unwrap();
+
+    assert_eq!(participants, 1);
+    assert_eq!(chats, 2);
+
+    app.assert_database_has("chats", json!({ "kind": "group", "name": "صيدليات الجيزة" }))
+        .await;
+}

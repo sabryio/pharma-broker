@@ -71,6 +71,13 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   frame per page (`/downloads/offers.png`, `/downloads/requests.png`). A light mode would need a
   palette that does not exist; that is a design decision for Sabry, not a bug to invent around.
 
+## Facts to build, not figures to render
+
+- A way to configure the model from Settings: the AI Health banner says the AI part needs setting up
+  by whoever installed the system, because no screen exists that a pharmacist could use.
+- Group membership as its own fact: today the participant and the chat are both on the message, which
+  answers "who wrote this, where", not "who is in this group".
+
 ## Next command
 
 `cd server && cargo test --lib` then `cargo clippy --workspace --all-targets -- -D warnings`, then

@@ -22,6 +22,9 @@ pub struct Message {
     pub sender_jid: Option<String>,
     /// Omitted by whatsclaw when its cache had no entry.
     pub group_name: Option<String>,
+    /// The writer and the conversation as rows; null when the wire carried no JID to key on.
+    pub participant_id: Option<i64>,
+    pub chat_id: Option<i64>,
     pub kind: String,
     /// The text, or a media caption. Null when the message has no text.
     pub body: Option<String>,

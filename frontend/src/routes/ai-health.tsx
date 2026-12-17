@@ -17,8 +17,10 @@ const STATE_TEXT: Record<AiHealth['state'], string> = {
 }
 
 const STATE_NOTE: Record<AiHealth['state'], string> = {
+  // Written for the pharmacist, not for whoever wrote the code: there is no Settings screen for
+  // the model yet, so naming an environment variable here would be an instruction they cannot take.
   no_model:
-    'Messages are still read by the built-in reader, but it only understands the phrasings it knows. Configure AI_BASE_URL to read the rest.',
+    'Messages are still being read by the built-in reader, which only understands the phrasings it knows. Reading everything needs the AI part set up by whoever installed this system.',
   failing: 'The last message could not be read. The error is below.',
   idle: 'Nothing has been read yet. The state below fills in as messages arrive.',
   answering: 'A model is configured and the last message was read.',
