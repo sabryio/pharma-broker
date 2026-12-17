@@ -181,6 +181,17 @@ export const SendResult = z.object({
 /** One message, named by its id. */
 export const MessageId = z.object({ message: z.coerce.number().int().positive() })
 
+/** A row being moved to the other side of the market. The actor is the session, never the body. */
+export const ReclassifyInput = z.object({ id: z.coerce.number().int().positive() })
+
+/** What a move answers: the new row, and what the move removed. */
+export const ReclassifyResult = z.object({
+  moved: z.boolean(),
+  kind: z.enum(['offer', 'request']),
+  id: z.number().int(),
+  matches_removed: z.number().int(),
+})
+
 /** What became of each id in a bulk call: the ones that worked and the ones that did not. */
 export const BulkOutcome = z.object({
   succeeded: z.array(z.string()),
@@ -428,6 +439,10 @@ export const contract = {
           unreadable: z.array(z.number().int()),
         }),
       ),
+    reclassify: oc
+      .meta(openapi({ method: 'POST', path: '/api/offers/{offer}/reclassify' }))
+      .input(ReclassifyInput)
+      .output(ReclassifyResult),
   },
   session: {
     show: oc
@@ -456,6 +471,10 @@ export const contract = {
           unreadable: z.array(z.number().int()),
         }),
       ),
+    reclassify: oc
+      .meta(openapi({ method: 'POST', path: '/api/requests/{request}/reclassify' }))
+      .input(ReclassifyInput)
+      .output(ReclassifyResult),
   },
 }
 

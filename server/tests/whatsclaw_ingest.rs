@@ -1118,3 +1118,110 @@ async fn the_offers_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(
         .assert_json_path("unreadable.0", broken)
         .assert_json_path("total", 3);
 }
+
+#[laravel::test]
+async fn reclassifying_an_offer_moves_it_and_records_what_it_cost(app: Application) {
+    let user = signed_in().await;
+
+    for (id, text) in [
+        ("wamid-80", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-81", "محتاج اوجمنتين 5 علب حتى 100"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 1).await;
+
+    // A pairing on the offer, so the move has something to remove and the count is not a constant.
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into matches (offer_id, request_id, score, status, created_at, updated_at) \
+             select (select min(id) from offers), (select min(id) from requests), 100, 'pending', \
+             '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z'"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let offer_id: i64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe("select min(id) as id from offers".to_owned()))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()
+            .map(|id| id.unwrap_or(0))
+    })
+    .await
+    .unwrap_or(0);
+
+    // The body carries nothing: the row is in the path and the actor is the session.
+    app.post(format!("/api/offers/{offer_id}/reclassify"))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("moved", true)
+        .assert_json_path("kind", "request")
+        .assert_json_path("matches_removed", 1);
+
+    // The offer is gone, a request stands in its place, and no pairing survived on the old side.
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    let requests: u64 = laravel::db::table("requests").count().await.unwrap();
+    let matches: u64 = laravel::db::table("matches").count().await.unwrap();
+
+    assert_eq!(offers, 0, "the moved row must not still be an offer");
+    assert_eq!(requests, 2, "the move makes a request out of it");
+    assert_eq!(
+        matches, 0,
+        "a pairing of a row that is no longer an offer cannot survive"
+    );
+
+    // And the move is explainable: who, which row, which way, and what it cost.
+    let detail: String = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select detail from audit_events where action = 'offer.reclassified' order by id desc limit 1"
+                    .to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<String>("detail"))
+            .transpose()
+            .map(|detail| detail.unwrap_or_default())
+    })
+    .await
+    .unwrap_or_default();
+
+    assert!(
+        detail.contains("moved to request #"),
+        "the record names where it went: {detail}"
+    );
+    assert!(
+        detail.contains("1 pairing(s) removed"),
+        "the record says what it cost: {detail}"
+    );
+}

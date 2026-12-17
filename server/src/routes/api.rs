@@ -2,7 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    ai_health, curation, matches, messages, offers, people, priority_medications, requests, session, weights,
+    ai_health, curation, matches, messages, offers, people, priority_medications, reclassify, requests, session,
+    weights,
 };
 
 /// Which framework build this is, so a deploy can be identified from outside.
@@ -30,6 +31,10 @@ pub fn routes(route: &mut Router) {
         route.get("/matches", matches::index);
         route.post("/matches/run", matches::run);
         route.patch("/matches/{match}", matches::review);
+        // Moving a post to the other side of the market. The body carries nothing: the row is in the
+        // path and the actor comes from the session.
+        route.post("/offers/{offer}/reclassify", reclassify::offer_to_request);
+        route.post("/requests/{request}/reclassify", reclassify::request_to_offer);
         route.get("/medications", curation::masters);
         route.post("/medications", curation::store_master);
         route.patch("/medications/{master_medication}", curation::rename_master);

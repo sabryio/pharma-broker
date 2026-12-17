@@ -7,6 +7,7 @@ pub mod messages;
 pub mod offers;
 pub mod people;
 pub mod priority_medications;
+pub mod reclassify;
 pub mod requests;
 pub mod session;
 pub mod stats;
