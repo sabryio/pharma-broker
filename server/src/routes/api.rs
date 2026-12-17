@@ -46,5 +46,6 @@ pub fn routes(route: &mut Router) {
         route.get("/groups", people::chats);
         route.get("/offers", offers::index);
         route.get("/requests", requests::index);
+        route.get("/audit-events", crate::audit::index);
     });
 }

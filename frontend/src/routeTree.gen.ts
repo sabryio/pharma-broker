@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AiHealthRouteImport } from './routes/ai-health'
+import { Route as AuditRouteImport } from './routes/audit'
 import { Route as DebugRecordingsRouteImport } from './routes/debug-recordings'
 import { Route as GroupsRouteImport } from './routes/groups'
 import { Route as MatchesRouteImport } from './routes/matches'
@@ -30,6 +31,11 @@ const IndexRoute = IndexRouteImport.update({
 const AiHealthRoute = AiHealthRouteImport.update({
   id: '/ai-health',
   path: '/ai-health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuditRoute = AuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DebugRecordingsRoute = DebugRecordingsRouteImport.update({
@@ -86,6 +92,7 @@ const SupervisionRoute = SupervisionRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
+  '/audit': typeof AuditRoute
   '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
@@ -100,6 +107,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
+  '/audit': typeof AuditRoute
   '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
+  '/audit': typeof AuditRoute
   '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/ai-health'
+    | '/audit'
     | '/debug-recordings'
     | '/groups'
     | '/matches'
@@ -145,6 +155,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/ai-health'
+    | '/audit'
     | '/debug-recordings'
     | '/groups'
     | '/matches'
@@ -159,6 +170,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/ai-health'
+    | '/audit'
     | '/debug-recordings'
     | '/groups'
     | '/matches'
@@ -174,6 +186,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AiHealthRoute: typeof AiHealthRoute
+  AuditRoute: typeof AuditRoute
   DebugRecordingsRoute: typeof DebugRecordingsRoute
   GroupsRoute: typeof GroupsRoute
   MatchesRoute: typeof MatchesRoute
@@ -200,6 +213,13 @@ declare module '@tanstack/react-router' {
       path: '/ai-health'
       fullPath: '/ai-health'
       preLoaderRoute: typeof AiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/audit': {
+      id: '/audit'
+      path: '/audit'
+      fullPath: '/audit'
+      preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/debug-recordings': {
@@ -278,6 +298,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AiHealthRoute: AiHealthRoute,
+  AuditRoute: AuditRoute,
   DebugRecordingsRoute: DebugRecordingsRoute,
   GroupsRoute: GroupsRoute,
   MatchesRoute: MatchesRoute,

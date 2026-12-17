@@ -425,6 +425,22 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         .unwrap();
 
     assert!(reviewed_at.is_some(), "reviewed_at was not written");
+
+    // Red if a decision stops being recorded with the person behind it: the audit trail would show
+    // the confirmation and not who made it, which is the one thing supervision exists to prevent.
+    // The 422 above must leave no row: one decision, one event.
+    app.get("/api/audit-events")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.action", "match.confirmed")
+        .assert_json_path("data.0.subject_type", "match")
+        .assert_json_path("data.0.subject_id", 1)
+        .assert_json_path("data.0.detail", "متطابق")
+        // The name is joined, not looked up per row: a feed that shows ids is a feed nobody reads.
+        // It is the signed-in person's own name, read from the factory rather than assumed.
+        .assert_json_path("data.0.actor_name", json!(user.name));
 }
 
 #[laravel::test]

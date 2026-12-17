@@ -1,3 +1,4 @@
+mod audit_event;
 mod chat;
 mod master_medication;
 mod match_;
@@ -11,6 +12,7 @@ mod priority_medication;
 mod request;
 mod user;
 
+pub use audit_event::AuditEvent;
 pub use chat::Chat;
 pub use master_medication::MasterMedication;
 pub use match_::{Match, MatchStatus};

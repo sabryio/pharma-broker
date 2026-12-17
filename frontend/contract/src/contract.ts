@@ -33,6 +33,20 @@ export const MessageFilter = z.object({
   sort: z.enum(['asc', 'desc']).optional(),
 })
 
+/** One decision a person made in this app, as the server recorded it. */
+export const AuditEvent = z.object({
+  id: z.number().int(),
+  // null when the system made the decision; the screen says so rather than inventing a person.
+  actor_id: z.number().int().nullable(),
+  actor_name: z.string().nullable(),
+  // The code the handler wrote: match.confirmed, match.rejected, match.pending.
+  action: z.string(),
+  subject_type: z.string(),
+  subject_id: z.number().int(),
+  detail: z.string().nullable(),
+  created_at: z.string(),
+})
+
 export const Message = z.object({
   id: z.number().int(),
   // whatsclaw's id and WhatsApp's id: null until a send has an answer, and for a send that failed.
@@ -367,6 +381,12 @@ export const contract = {
       .input(ListInput)
       .output(Paginated(Offer)),
   },
+  auditEvents: {
+    list: oc
+      .meta(openapi({ method: 'GET', path: '/api/audit-events' }))
+      .input(z.object({}))
+      .output(z.object({ data: z.array(AuditEvent), total: z.number().int() })),
+  },
   requests: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/requests' }))
@@ -381,6 +401,7 @@ export type Contract = typeof contract
  * The types the app uses, inferred from the schemas above rather than written beside them. A shape
  * exists once, in this file; everything else names it.
  */
+export type AuditEvent = z.infer<typeof AuditEvent>
 export type PageInput = z.infer<typeof PageInput>
 export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>

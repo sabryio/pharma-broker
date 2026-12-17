@@ -1,3 +1,4 @@
+use laravel::auth::Authenticated;
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -264,7 +265,14 @@ pub struct ReviewForm {
 
 /// Confirm or reject a match. `reviewed_at` is the database's own clock rather than ours, so the row
 /// carries the time of the write and not the time of a value we happened to hold.
-pub async fn review(matched: Match, Valid(form): Valid<ReviewForm>) -> laravel::Result<Json<serde_json::Value>> {
+///
+/// The decision is recorded in the audit trail with the person who made it, because a confirmation
+/// nobody can attribute later is the thing supervision exists to prevent.
+pub async fn review(
+    user: Authenticated<crate::models::User>,
+    matched: Match,
+    Valid(form): Valid<ReviewForm>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let status = match form.status.as_str() {
         "confirmed" => "confirmed",
         "rejected" => "rejected",
@@ -294,6 +302,15 @@ pub async fn review(matched: Match, Valid(form): Valid<ReviewForm>) -> laravel::
     .await?;
 
     let reviewed = Match::find_or_fail(id).await?;
+
+    crate::audit::record(
+        Some(user.id as i64),
+        &format!("match.{}", status),
+        "match",
+        id,
+        notes.clone(),
+    )
+    .await;
 
     Ok(Json(json!({
         "id": reviewed.id,

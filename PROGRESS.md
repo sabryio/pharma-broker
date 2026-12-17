@@ -54,6 +54,18 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 - Slice 0t: the contract client is built on first use, so importing a module no longer needs a
   browser; the send-path hook tests collect again.
 
+- Slice 2j: the audit feed. `audit_events` records one row per decision worth explaining later -
+  who, what action, on what subject, and the note they wrote - and `audit::record` is the single
+  place that writes it, so every recorded action looks the same. Confirming or rejecting a match
+  records `match.confirmed` / `match.rejected` / `match.pending` with the signed-in person's id;
+  `GET /api/audit-events` answers the newest 200 with the actor's name joined in one query, and
+  `/audit` renders them. `actor_id` is nullable because the system can decide, and the screen says
+  "the system" rather than inventing a person. The insert does not turn a successful confirmation
+  into a 500: a failed audit write is logged and the decision stands. Two things this cost, both
+  worth knowing: `constrained()` pluralises the column name, so `actor_id` pointed at a table called
+  `actors` and every insert failed at runtime - it is `references("users")` now; and the route-set
+  case went red the moment the route existed, which is what it is for.
+
 ## Next, in order
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
@@ -93,8 +105,9 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 6. **Weights** - table plus procedures. Done means: the matching score reads stored weights.
 7. **Matches** - matching procedures over offers/requests, match reviews, confirm/reject. Done means:
    the matches page and the review queue work on real matches.
-8. **Supervision and audit** - table, procedures, the live feed. Done means: the supervision page
-   shows real events.
+8. **Supervision and audit** - the table, the recording and the feed are done (slice 2j). Remaining:
+   the other mutations record too (curation: rename, alias add and remove, merge; priority add and
+   remove; message delete), and the legacy `/supervision` page either reads this feed or goes.
 9. **Dashboard stats** - one stats procedure behind `getStats`, then the dashboard's counters.
 10. **API auth and serving** - the decision about how the SPA is served, session guard on `/api/*`,
     and the login screen the SPA uses. Done means: an unauthenticated request to `/api/*` is refused.
@@ -134,7 +147,14 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   belongs here once quantities are numbers.
 - A weights screen: the two routes exist and the contract covers them, but nothing renders them yet.
   It belongs with analytics rather than the matching page.
-- A strings layer, and the question of whether this shop needs an Arabic UI at all. Counted on 17 December
+- **Decided, 17 December: English throughout for now.** Sabry's ruling, in his words: خليه كله انجليزي
+  دلوقتي. So there is no strings layer to build. Arabic drug names, Arabic message text and Arabic
+  data stay Arabic - the ruling is about UI words, not data - and the login page moves to English
+  because it is the only Arabic screen left and would otherwise switch languages at the door. The
+  seven enum-to-screen sites still get fixed, because a raw `pending` is a server code reaching a
+  screen with no words around it, which reads as unfinished in any language. The count below is kept
+  as the measure of what an Arabic UI would cost, not as a task.
+- A strings layer, if the shop ever asks for Arabic. Counted on 17 December
   over the 188 files in `frontend/src` (tests excluded): 480 occurrences of English UI text in JSX and
   in label/placeholder/title/aria-label props, collapsing to 381 distinct strings, plus 171 single-word
   JSX labels ("Matches", "Groups", "Confirm") that the same count picks up separately. The heaviest

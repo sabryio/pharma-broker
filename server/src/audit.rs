@@ -1,0 +1,73 @@
+//! What happened in this app, recorded where it happened.
+//!
+//! One function, so every recorded decision looks the same and a screen can render them without
+//! knowing which handler wrote the row. An action that is not recorded is a decision nobody can
+//! explain later, so the callers are listed in PROGRESS rather than left to be discovered.
+
+use laravel::prelude::*;
+
+/// Record that `actor` did `action` to `subject`, with whatever words went with it.
+///
+/// A failure here does not undo the decision it describes: the write that already happened stands,
+/// and the error is logged rather than turning a successful confirmation into a 500.
+pub async fn record(actor: Option<i64>, action: &str, subject_type: &str, subject_id: i64, detail: Option<String>) {
+    let written = laravel::db::transaction(async |tx| {
+        let mut query = tx.query(laravel::db::AssertSqlSafe(
+            "insert into audit_events (actor_id, action, subject_type, subject_id, detail, created_at, updated_at) values (?, ?, ?, ?, ?, current_timestamp, current_timestamp)",
+        ));
+
+        query = match actor {
+            Some(id) => query.bind(id),
+            None => query.bind(Option::<i64>::None),
+        };
+
+        query = query.bind(action.to_owned()).bind(subject_type.to_owned()).bind(subject_id);
+
+        query = match detail {
+            Some(text) => query.bind(text),
+            None => query.bind(Option::<String>::None),
+        };
+
+        query.statement().await?;
+
+        Ok(())
+    })
+    .await;
+
+    if let Err(error) = written {
+        tracing::error!(%error, action, subject_type, subject_id, "the audit row could not be written");
+    }
+}
+
+/// The recorded events, newest first, with the name of whoever made each decision.
+///
+/// The name is joined here rather than looked up per row on the screen: a supervision list that has to
+/// ask again for every line is the reason such a list ends up showing ids.
+pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
+    let sql =
+        "select a.id, a.actor_id, u.name as actor_name, a.action, a.subject_type, a.subject_id, a.detail, a.created_at
+         from audit_events a left join users u on u.id = a.actor_id
+         order by a.id desc limit 200";
+
+    let events = laravel::db::transaction(async |tx| {
+        let rows = tx.query(laravel::db::AssertSqlSafe(sql)).select().await?;
+
+        rows.iter()
+            .map(|row| {
+                Ok(serde_json::json!({
+                    "id": row.try_get::<i64>("id")?,
+                    "actor_id": row.try_get::<Option<i64>>("actor_id")?,
+                    "actor_name": row.try_get::<Option<String>>("actor_name")?,
+                    "action": row.try_get::<String>("action")?,
+                    "subject_type": row.try_get::<String>("subject_type")?,
+                    "subject_id": row.try_get::<i64>("subject_id")?,
+                    "detail": row.try_get::<Option<String>>("detail")?,
+                    "created_at": row.try_get::<String>("created_at")?,
+                }))
+            })
+            .collect::<laravel::Result<Vec<_>>>()
+    })
+    .await?;
+
+    Ok(Json(serde_json::json!({ "data": events, "total": events.len() })))
+}
