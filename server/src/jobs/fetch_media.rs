@@ -39,7 +39,7 @@ impl FetchMedia {
         match whatsclaw_media::fetch(
             &whatsclaw.base_url,
             &whatsclaw.session_key,
-            &message.external_id,
+            message.external_id.as_deref().unwrap_or_default(),
             whatsclaw.media_max_bytes,
         )
         .await

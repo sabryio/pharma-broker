@@ -76,9 +76,30 @@ export const Request = z.object({
   updated_at: z.string(),
 })
 
+/** What the send screen posts, and what the row says afterwards. */
+export const SendInput = z.object({
+  to: z.string().min(1),
+  text: z.string().min(1),
+  idempotency_key: z.string().min(1).optional(),
+})
+
+export const SendResult = z.object({
+  id: z.number().int(),
+  whatsclaw_id: z.string().nullable(),
+  message_id: z.string().nullable(),
+  state: z.string(),
+  duplicate: z.boolean(),
+  error_code: z.string().nullable(),
+  detail: z.string().nullable(),
+})
+
 export const contract = {
   messages: {
-    list: oc.route({ method: 'GET', path: '/api/messages' }).output(z.array(Message)),
+    list: oc
+      .route({ method: 'GET', path: '/api/messages' })
+      .input(PageInput)
+      .output(Paginated(Message)),
+    send: oc.route({ method: 'POST', path: '/api/messages/text' }).input(SendInput).output(SendResult),
   },
   offers: {
     list: oc
@@ -96,5 +117,6 @@ export const contract = {
 
 export type Contract = typeof contract
 export type Message = z.infer<typeof Message>
+export type SendResult = z.infer<typeof SendResult>
 export type Offer = z.infer<typeof Offer>
 export type Request = z.infer<typeof Request>

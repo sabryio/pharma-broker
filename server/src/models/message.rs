@@ -5,10 +5,11 @@ use laravel::time::Timestamp;
 #[model]
 pub struct Message {
     pub id: i64,
-    /// whatsclaw's id: the ingest key, stable across reconnects and re-pairs.
-    pub external_id: String,
-    /// WhatsApp's id, which receipts refer to.
-    pub provider_message_id: String,
+    /// whatsclaw's id: the ingest key, stable across reconnects and re-pairs. Null while a send
+    /// has no answer yet, and for a send that failed.
+    pub external_id: Option<String>,
+    /// WhatsApp's id, which receipts refer to. Null when a send never went out.
+    pub provider_message_id: Option<String>,
     pub direction: String,
     /// The chat: a number for a 1:1, `<id>@g.us` for a group. Never the sender.
     pub peer: String,
@@ -36,6 +37,9 @@ pub struct Message {
     pub media_bytes: Option<i64>,
     /// Why they did not arrive, when they did not.
     pub media_error: Option<String>,
+    /// Why a send failed, as the contract names it: unauthorized, session_gone, bad_request,
+    /// rate_limited, unavailable or failed. Null when the send went out.
+    pub send_error: Option<String>,
     /// When the message happened, per the provider.
     #[column("sent_at")]
     pub sent_iso: Option<String>,

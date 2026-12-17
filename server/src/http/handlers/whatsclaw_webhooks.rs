@@ -127,8 +127,8 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
     }
 
     let stored = create!(Message {
-        external_id: &message.id,
-        provider_message_id: &message.provider_message_id,
+        external_id: Some(message.id.clone()),
+        provider_message_id: Some(message.provider_message_id.clone()),
         direction: &message.direction,
         peer: &message.peer,
         chat: &message.chat,

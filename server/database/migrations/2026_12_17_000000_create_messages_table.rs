@@ -7,8 +7,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("messages", |table| {
             table.id();
-            table.string("external_id").unique();
-            table.string("provider_message_id");
+            // whatsclaw's id, null until the gateway answers: a send that fails still has a row.
+            table.string("external_id").nullable().unique();
+            // WhatsApp's id, which receipts refer to: null when a send never went out.
+            table.string("provider_message_id").nullable();
             table.string("direction");
             table.string("peer");
             table.string("chat");
@@ -26,6 +28,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("media_path").nullable();
             table.big_integer("media_bytes").nullable();
             table.string("media_error").nullable();
+            // Why a send failed, in the words the screen shows: unauthorized, session_gone,
+            // bad_request, rate_limited, unavailable or failed.
+            table.string("send_error").nullable();
             table.string("sent_at").nullable();
             table.timestamps();
 
