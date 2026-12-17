@@ -24,7 +24,8 @@
 # `runtime_flags` turns the reasoning budget off: with it on, Gemma writes its answer into
 # reasoning_content first and every reading costs seconds and tokens that buy nothing.
 #
-# Published ports: web 8090 only. Nothing else is exposed; PharmaBridge already holds 8080.
+# Published ports: web 8090 only, on loopback. Nothing else is exposed; PharmaBridge holds 8080.
+# A whatsclaw container on this host needs one of the two widenings in AGENTS.md, not 0.0.0.0.
 name: pharma-broker-rewrite
 
 services:
@@ -110,8 +111,11 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.rewrite
     ports:
-      # The only published app port. 8090 because PharmaBridge holds 8080 on the same machine.
-      - "8090:80"
+      # The only published app port, and loopback only: an unconfigured first run must not answer
+      # anything on the network it happens to be on. 8090 because PharmaBridge holds 8080.
+      # A whatsclaw container on this host cannot reach 127.0.0.1 - see AGENTS.md, "Running
+      # whatsclaw in a container", for the two ways to widen it and what each one exposes.
+      - "127.0.0.1:8090:80"
     depends_on:
       - server
     restart: unless-stopped
