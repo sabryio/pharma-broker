@@ -23,6 +23,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License"></a>
 </p>
 
+## Handing this repository over
+
+A full `git bundle` is about 25 MB, over what most chat tools accept, because the history still holds
+the marketing images the tree no longer contains. The tree alone is small: `git archive --format=tar.gz
+develop` is about 2 MB. Hand over the archive unless the history itself is what is wanted.
+
 <p align="center">
   <a href="#-features">Features</a> •
   <a href="#-architecture">Architecture</a> •
