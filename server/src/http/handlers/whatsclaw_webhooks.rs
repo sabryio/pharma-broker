@@ -1,3 +1,4 @@
+use laravel::db::AssertSqlSafe;
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Deserialize;
@@ -5,7 +6,7 @@ use serde_json::json;
 
 use crate::actions::session_events::{DisconnectAction, classify_disconnect};
 use crate::jobs::{FetchMedia, ParseMessage};
-use crate::models::{Chat, Message, Participant};
+use crate::models::{Chat, Message, Participant, WebhookInbox};
 
 /// The webhook envelope: one delivery per event (`webhook_service.rs:52-67`).
 #[derive(Debug, Deserialize)]
@@ -60,7 +61,7 @@ struct Media {
     file_name: Option<String>,
 }
 
-pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(request: Request) -> laravel::Result<laravel::http::Response> {
     let body = request.content().cloned().unwrap_or_default();
 
     let Ok(delivery) = serde_json::from_slice::<Delivery>(&body) else {
@@ -69,10 +70,10 @@ pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>>
     };
 
     match delivery.kind.as_str() {
-        "message.received" => ingest(delivery).await,
+        "message.received" => receive(&delivery, &body).await,
         "message.status" | "status.received" => {
             // Receipts and posted statuses are not stored yet; answering 2xx keeps them delivered.
-            Ok(Json(json!({ "status": "ignored", "delivery": delivery.id })))
+            Ok(accepted(json!({ "status": "ignored", "delivery": delivery.id })))
         }
         "session.connected" => {
             tracing::info!(
@@ -80,7 +81,7 @@ pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>>
                 "whatsclaw session connected"
             );
 
-            Ok(Json(json!({ "status": "accepted" })))
+            Ok(accepted(json!({ "status": "accepted" })))
         }
         "session.disconnected" => {
             let reason = delivery.data.get("reason").and_then(|value| value.as_str());
@@ -102,14 +103,191 @@ pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>>
                 ),
             }
 
-            Ok(Json(json!({ "status": "accepted" })))
+            Ok(accepted(json!({ "status": "accepted" })))
         }
         other => {
             tracing::info!(event = other, "whatsclaw event not handled");
 
-            Ok(Json(json!({ "status": "ignored", "event": other })))
+            Ok(accepted(json!({ "status": "ignored", "event": other })))
         }
     }
+}
+
+/// How many times one delivery may be attempted before it is left `failed` for a person to look at.
+/// An infinite retry on a post that can never be read spends the sweep's day on one row.
+const MAX_ATTEMPTS: i64 = 3;
+
+/// How long a claim may be held before the sweep gives the delivery back. Longer than one delivery's
+/// work, so the sweep cannot take a row a request is still holding.
+const CLAIM_TIMEOUT_SECS: i64 = 120;
+
+fn accepted(value: serde_json::Value) -> laravel::http::Response {
+    laravel::http::Response::new((laravel::http::StatusCode::OK, Json(value)))
+}
+
+fn accepted_stored(value: serde_json::Value) -> laravel::http::Response {
+    laravel::http::Response::new((laravel::http::StatusCode::ACCEPTED, Json(value)))
+}
+
+fn now_epoch() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Write the delivery down, then answer.
+///
+/// The row is committed before the 202 goes out: "stored" has to mean committed, or the answer is a
+/// promise the process cannot keep. The work starts after the answer, keyed by this row, so a slow
+/// reading delays a message instead of losing it - and the sweep can find it if this process dies.
+async fn receive(delivery: &Delivery, body: &[u8]) -> laravel::Result<laravel::http::Response> {
+    let text = String::from_utf8_lossy(body).to_string();
+
+    let stored = create!(WebhookInbox {
+        delivery_id: &delivery.id,
+        event: &delivery.kind,
+        body: &text,
+        state: "stored",
+        attempts: 0,
+        claimed_at: Option::<i64>::None,
+        claimed_by: Option::<String>::None,
+        finished_at: Option::<i64>::None,
+        error: Option::<String>::None,
+    })
+    .await;
+
+    match stored {
+        Ok(row) => {
+            let inbox_id = row.id;
+
+            // Off the request path: whatsclaw fans one message out to several endpoints, and a slow
+            // answer from this one holds up every other endpoint on the session.
+            laravel::task::spawn(async move {
+                process(inbox_id).await;
+            });
+
+            Ok(accepted_stored(json!({ "stored": true, "delivery": delivery.id })))
+        }
+        Err(error) => {
+            // The unique index refused a second row for this delivery id, which is what a retry is.
+            let exists = WebhookInbox::query()
+                .filter(WebhookInbox::delivery_id.eq(&delivery.id))
+                .exists()
+                .await?;
+
+            if exists {
+                return Ok(accepted(json!({ "status": "duplicate", "delivery": delivery.id })));
+            }
+
+            Err(error)
+        }
+    }
+}
+
+/// Take one delivery and do its work, if it is still ours to take.
+///
+/// The claim is one statement whose `where` refuses a row another worker already moved to
+/// `processing`, so two readers cannot both pick up the same post. The follow-up read confirms the
+/// claim is ours before anything is written: two offers from one message is a real row in the shop.
+async fn process(inbox_id: i64) {
+    let token = format!("worker-{}", now_epoch());
+
+    let claimed = laravel::db::transaction(async |tx| {
+        let query = tx.query(AssertSqlSafe(
+            "update webhook_inbox set state = 'processing', claimed_at = ?, claimed_by = ?, \
+             attempts = attempts + 1 where id = ? and state in ('stored', 'failed') and attempts < ?"
+                .to_owned(),
+        ));
+
+        query
+            .bind(now_epoch())
+            .bind(token.clone())
+            .bind(inbox_id)
+            .bind(MAX_ATTEMPTS)
+            .statement()
+            .await?;
+
+        Ok(())
+    })
+    .await;
+
+    if claimed.is_err() {
+        return;
+    }
+
+    let Some(row) = WebhookInbox::query()
+        .filter(WebhookInbox::id.eq(inbox_id))
+        .first()
+        .await
+        .ok()
+        .flatten()
+    else {
+        return;
+    };
+
+    if row.claimed_by.as_deref() != Some(token.as_str()) || row.state != "processing" {
+        return;
+    }
+
+    // The stored body is what the work runs from, so a row whose bytes are unreadable is a failure
+    // with a reason rather than a row that silently disappears.
+    let outcome = match serde_json::from_str::<Delivery>(&row.body) {
+        Ok(delivery) => ingest(delivery).await.map(|_| ()).map_err(|error| error.to_string()),
+        Err(error) => Err(format!("the stored body is not a delivery: {error}")),
+    };
+
+    let _ = finish(inbox_id, outcome.err()).await;
+}
+
+/// Record how the attempt ended: `done`, or `failed` with the reason kept for whoever looks.
+async fn finish(inbox_id: i64, error: Option<String>) -> laravel::Result<()> {
+    let state = if error.is_some() { "failed" } else { "done" };
+
+    laravel::db::transaction(async |tx| {
+        let mut query = tx.query(AssertSqlSafe(
+            "update webhook_inbox set state = ?, error = ?, finished_at = ?, claimed_by = null \
+             where id = ?"
+                .to_owned(),
+        ));
+
+        query = match error.clone() {
+            Some(reason) => query.bind(state.to_owned()).bind(reason),
+            None => query.bind(state.to_owned()).bind(Option::<String>::None),
+        };
+
+        query.bind(now_epoch()).bind(inbox_id).statement().await?;
+
+        Ok(())
+    })
+    .await
+}
+
+/// Give back deliveries whose work never finished: stored and never started, failed and worth another
+/// attempt, or claimed and then abandoned by a process that died. Answers how many it took.
+pub async fn sweep() -> laravel::Result<u64> {
+    let cutoff = now_epoch() - CLAIM_TIMEOUT_SECS;
+
+    let due = laravel::db::transaction(async |tx| {
+        let query = tx.query(AssertSqlSafe(
+            "select id from webhook_inbox where state in ('stored', 'failed') and attempts < ? \
+             and (claimed_at is null or claimed_at <= ?) order by id"
+                .to_owned(),
+        ));
+
+        let rows = query.bind(MAX_ATTEMPTS).bind(cutoff).select().await?;
+
+        rows.iter()
+            .map(|row| row.try_get::<i64>("id"))
+            .collect::<laravel::Result<Vec<_>>>()
+    })
+    .await?;
+
+    for id in &due {
+        process(*id).await;
+    }
+
+    Ok(due.len() as u64)
 }
 
 /// The participant row for a JID, created the first time that person writes. A later message fills

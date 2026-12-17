@@ -5,6 +5,14 @@ use sha2::Sha256;
 
 use crate::config::Whatsclaw;
 
+/// How old a signed delivery may be. whatsclaw's own doc says five minutes, and a delivery older than
+/// that through its retry schedule is one whose signature we no longer trust.
+const MAX_AGE_SECS: i64 = 300;
+
+/// How much clock difference between the two machines is tolerated, in either direction. Without it a
+/// machine whose clock is half a minute fast would refuse every delivery it ever receives.
+const CLOCK_SKEW_SECS: i64 = 30;
+
 /// Verifies a webhook delivery the way whatsclaw signs it: `X-Whatsclaw-Signature: v1=<hex>` is an
 /// HMAC-SHA256 of `"<X-Whatsclaw-Timestamp>.<raw body>"` keyed with the session's webhook secret.
 /// (whatsclaw `apps/backend/crates/application/src/services/webhook_service.rs:342-350`, `:38`.)
@@ -23,6 +31,22 @@ pub async fn verify_whatsclaw_signature(
     let Some(signature) = request.header("x-whatsclaw-signature").map(str::to_owned) else {
         laravel::abort!(401);
     };
+
+    // A signed delivery is only trusted for a few minutes: without this, a captured one stays valid
+    // forever and can be replayed. The window is generous in both directions because a machine whose
+    // clock is half a minute fast would otherwise refuse every delivery it ever receives.
+    let Ok(sent_at) = timestamp.parse::<i64>() else {
+        laravel::abort!(401);
+    };
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs() as i64)
+        .unwrap_or(0);
+
+    if (now - sent_at).abs() > MAX_AGE_SECS + CLOCK_SKEW_SECS {
+        laravel::abort!(401);
+    }
 
     let payload = request.content().cloned().unwrap_or_default();
 

@@ -13,18 +13,34 @@ use sha2::Sha256;
 
 const SECRET: &str = "test-secret";
 
-const TIMESTAMP: &str = "1765000000";
+/// The signature is over "<timestamp>.<body>" and the receiver refuses a delivery whose timestamp is
+/// outside a five minute window, so a test signs with the clock it is running on rather than a fixed
+/// number - a constant here would start failing the moment the window went in, which is exactly what
+/// happened, and it is the window doing its job rather than a broken test.
+fn timestamp_now() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_secs())
+        .unwrap_or(0);
+
+    // Quantised to thirty seconds, because the signature is computed from this and the header is
+    // sent separately: two calls a second apart would sign one timestamp and send another, and the
+    // receiver would refuse a delivery that is perfectly good. The window tolerates the offset.
+    ((seconds / 30) * 30).to_string()
+}
 
 fn signature(secret: &str, body: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
-    mac.update(format!("{TIMESTAMP}.{body}").as_bytes());
+    mac.update(format!("{}.{body}", timestamp_now()).as_bytes());
 
     format!("v1={}", hex::encode(mac.finalize().into_bytes()))
 }
 
 fn delivery(id: &str, text: &str) -> String {
     json!({
-        "id": "delivery-1",
+        // One delivery id per post: whatsclaw mints one per delivery, and the inbox is keyed on it,
+        // so a constant here would make every post after the first look like a retry of it.
+        "id": format!("{id}-delivery"),
         "type": "message.received",
         "created_at": "2026-12-17T11:28:00Z",
         "session_id": "sess_1",
@@ -47,10 +63,34 @@ fn delivery(id: &str, text: &str) -> String {
     .to_string()
 }
 
+/// Every stored message id, oldest first, so a test can drive the reading it cares about instead of
+/// waiting for the queue to get to it.
+async fn message_ids() -> Vec<i64> {
+    use laravel::db::AssertSqlSafe;
+
+    laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(AssertSqlSafe("select id from messages order by id".to_owned()))
+            .select()
+            .await?;
+
+        rows.iter()
+            .map(|row| row.try_get::<i64>("id"))
+            .collect::<laravel::Result<Vec<_>>>()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// Wait for the follow-up work the receiver queues after its answer. The receiver deliberately
 /// does not wait for it, so a test cannot assert on it the moment the response lands.
 async fn wait_for_count(table: &str, expected: u64) {
-    for _ in 0..200 {
+    for _ in 0..600 {
+        // The webhook answers before it works, so a test that only waits is racing the task that
+        // does the reading. Driving the sweep here makes the wait deterministic: a delivery the
+        // runtime has not got to yet is picked up by the same code that would pick it up in
+        // production after a crash.
+        let _ = app::http::handlers::whatsclaw_webhooks::sweep().await;
         let count: u64 = laravel::db::table(table).count().await.unwrap();
 
         if count == expected {
@@ -73,14 +113,15 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
-        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-timestamp", timestamp_now())
         .header("x-whatsclaw-event", "message.received")
         .header("x-whatsclaw-delivery", "delivery-1")
         .body(body)
         .await
-        .assert_ok()
-        .assert_json(json!({ "status": "accepted" }));
+        .assert_status(202)
+        .assert_json_path("stored", true);
 
+    wait_for_count("messages", 1).await;
     app.assert_database_has("messages", json!({ "external_id": "wamid-1" }))
         .await;
     wait_for_count("offers", 1).await;
@@ -107,15 +148,24 @@ async fn a_repeated_delivery_is_stored_once(app: Application) {
     let body = delivery("wamid-2", "محتاج كونجستال 20 قرص");
     let signature = signature(SECRET, &body);
 
-    for _ in 0..2 {
-        app.post("/webhooks/whatsclaw")
-            .header("content-type", "application/json")
-            .header("x-whatsclaw-signature", signature.clone())
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
-            .body(body.clone())
-            .await
-            .assert_ok();
-    }
+    // The first delivery is stored and answered 202; the second is the same delivery id, so it is
+    // answered 200 "duplicate" rather than being stored and parsed again.
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature.clone())
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .body(body.clone())
+        .await
+        .assert_status(202);
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature)
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .body(body)
+        .await
+        .assert_ok()
+        .assert_json_path("status", "duplicate");
 
     // "محتاج" is a request, so the reading lands in requests, once, however many times the same
     // delivery arrives.
@@ -135,7 +185,7 @@ async fn a_delivery_with_a_wrong_signature_is_refused(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature("not-the-secret", &body))
-        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-timestamp", timestamp_now())
         .body(body)
         .await
         .assert_unauthorized();
@@ -152,13 +202,14 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
-        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-timestamp", timestamp_now())
         .header("x-whatsclaw-event", "message.received")
         .header("x-whatsclaw-delivery", "delivery-1")
         .body(body)
         .await
-        .assert_ok();
+        .assert_status(202);
 
+    wait_for_count("messages", 1).await;
     app.assert_database_has("messages", json!({ "external_id": "wamid-4" }))
         .await;
 
@@ -189,10 +240,10 @@ async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
-        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-timestamp", timestamp_now())
         .body(body)
         .await
-        .assert_ok();
+        .assert_status(202);
 
     wait_for_count("offers", 1).await;
 
@@ -212,10 +263,10 @@ async fn a_message_nothing_depends_on_is_deleted(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
-        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-timestamp", timestamp_now())
         .body(body)
         .await
-        .assert_ok();
+        .assert_status(202);
 
     // Let the queued reading finish, so the delete is not racing it.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -239,10 +290,10 @@ async fn the_list_narrows_to_what_was_searched_for(app: Application) {
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("messages", 2).await;
@@ -274,10 +325,10 @@ async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("messages", 2).await;
@@ -332,10 +383,10 @@ async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: App
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("messages", 2).await;
@@ -364,10 +415,10 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("offers", 1).await;
@@ -517,10 +568,10 @@ async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: A
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("offers", 1).await;
@@ -564,10 +615,10 @@ async fn two_different_curated_medications_never_pair(app: Application) {
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .header("x-whatsclaw-timestamp", timestamp_now())
             .body(body)
             .await
-            .assert_ok();
+            .assert_status(202);
     }
 
     wait_for_count("offers", 1).await;
@@ -579,4 +630,101 @@ async fn two_different_curated_medications_never_pair(app: Application) {
         .await
         .assert_ok()
         .assert_json_path("added", 0);
+}
+
+/// Put a delivery in the inbox without going through the route, so a test can stand where a process
+/// death leaves a row: stored and never worked on, or claimed by a worker that never came back.
+async fn enqueue_inbox(delivery_id: &str, body: &str, state: &str, claimed_at: Option<i64>) {
+    use laravel::db::AssertSqlSafe;
+
+    laravel::db::transaction(async |tx| {
+        let mut query = tx.query(AssertSqlSafe(
+            "insert into webhook_inbox (delivery_id, event, body, state, attempts, claimed_at, claimed_by, created_at, updated_at) \
+             values (?, 'message.received', ?, ?, 1, ?, 'someone-else', '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ));
+
+        query = match claimed_at {
+            Some(at) => query.bind(delivery_id.to_owned()).bind(body.to_owned()).bind(state.to_owned()).bind(at),
+            None => query
+                .bind(delivery_id.to_owned())
+                .bind(body.to_owned())
+                .bind(state.to_owned())
+                .bind(Option::<i64>::None),
+        };
+
+        query.statement().await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+}
+
+#[laravel::test]
+async fn a_delivery_older_than_the_window_is_refused(app: Application) {
+    let body = delivery("wamid-30", "متوفر اوجمنتين 20 علبه سعر 95");
+    let stale = (timestamp_now().parse::<i64>().unwrap_or(0) - 3600).to_string();
+    let signature = {
+        let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
+        hmac::Mac::update(&mut mac, format!("{stale}.{body}").as_bytes());
+        format!(
+            "v1={}",
+            mac.finalize()
+                .into_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+        )
+    };
+
+    // 401 rather than 400: a delivery whose timestamp is outside the window is an authentication
+    // decision, not a malformed request. Red if the window is dropped - a captured delivery would
+    // then stay valid forever and could be replayed.
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature)
+        .header("x-whatsclaw-timestamp", stale)
+        .body(body)
+        .await
+        .assert_status(401);
+
+    let messages: u64 = laravel::db::table("messages").count().await.unwrap();
+    assert_eq!(messages, 0, "a refused delivery must not be stored");
+}
+
+#[laravel::test]
+async fn the_sweep_takes_back_a_delivery_whose_work_never_ran(app: Application) {
+    let body = delivery("wamid-31", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    // A delivery that was stored and then abandoned: the row is there and the work never happened,
+    // which is what a process dying between the answer and the reading leaves behind.
+
+    enqueue_inbox("wamid-31-delivery", &body, "stored", None).await;
+
+    let taken = app::http::handlers::whatsclaw_webhooks::sweep().await.unwrap();
+
+    assert_eq!(taken, 1, "the sweep should have taken the abandoned delivery");
+    wait_for_count("messages", 1).await;
+
+    // And it is not offered again once it is done.
+    let again = app::http::handlers::whatsclaw_webhooks::sweep().await.unwrap();
+    assert_eq!(again, 0, "a finished delivery must not be taken twice");
+}
+
+#[laravel::test]
+async fn a_claimed_delivery_is_not_taken_while_the_claim_is_live(app: Application) {
+    let body = delivery("wamid-32", "متوفر اوجمنتين 20 علبه سعر 95");
+    let now = timestamp_now().parse::<i64>().unwrap_or(0);
+
+    // Somebody is working on it right now: the claim is fresh, so the sweep must leave it alone.
+    // Red if the claim is dropped - two readers of one post is a duplicate offer in the shop's data.
+
+    enqueue_inbox("wamid-32-delivery", &body, "processing", Some(now)).await;
+
+    let taken = app::http::handlers::whatsclaw_webhooks::sweep().await.unwrap();
+
+    assert_eq!(taken, 0, "a live claim must not be taken back");
+    let messages: u64 = laravel::db::table("messages").count().await.unwrap();
+    assert_eq!(messages, 0);
 }
