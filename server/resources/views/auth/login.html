@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>تسجيل الدخول · PharmaBroker</title>
+        <style>
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: grid;
+                place-items: center;
+                font-family: system-ui, sans-serif;
+                background: #f8fafc;
+                color: #0f172a;
+            }
+            main {
+                width: min(24rem, 90vw);
+                padding: 2rem;
+                border-radius: 0.75rem;
+                border: 1px solid #e2e8f0;
+                background: #fff;
+            }
+            h1 { margin: 0 0 1.5rem; font-size: 1.25rem; }
+            label { display: block; margin-bottom: 1rem; font-size: 0.875rem; }
+            input {
+                width: 100%;
+                margin-top: 0.375rem;
+                padding: 0.5rem 0.625rem;
+                border: 1px solid #cbd5e1;
+                border-radius: 0.375rem;
+                font: inherit;
+            }
+            button {
+                width: 100%;
+                padding: 0.625rem;
+                border: 0;
+                border-radius: 0.375rem;
+                background: #0f172a;
+                color: #fff;
+                font: inherit;
+                cursor: pointer;
+            }
+            .error { margin: 0 0 1rem; color: #b91c1c; font-size: 0.875rem; }
+            @media (prefers-color-scheme: dark) {
+                body { background: #020617; color: #e2e8f0; }
+                main { background: #0f172a; border-color: #1e293b; }
+                input { background: #020617; border-color: #334155; color: #e2e8f0; }
+                button { background: #e2e8f0; color: #0f172a; }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>تسجيل الدخول</h1>
+            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <form method="POST" action="/login">
+                {{ csrf_field() }}
+                <label>
+                    البريد الإلكتروني
+                    <input type="email" name="email" required autofocus />
+                </label>
+                <label>
+                    كلمة المرور
+                    <input type="password" name="password" required />
+                </label>
+                <button type="submit">دخول</button>
+            </form>
+        </main>
+    </body>
+</html>

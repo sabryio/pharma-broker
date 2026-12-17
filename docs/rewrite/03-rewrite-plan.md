@@ -117,3 +117,17 @@ processes a message end to end.
 - **Beta status is why the crate's bundled docs are the reference**, not the PHP Laravel docs: the
   skeleton ships `.agents/skills/` telling you to read the versioned markdown inside the crate.
 - **Rust 1.99+.** Installed toolchain here is 1.100.1, which satisfies it.
+
+## Authentication (built)
+
+- A real login: `GET /login` renders an Arabic RTL form with a CSRF field, `POST /login` calls the
+  framework's `Auth::attempt` with a five-a-minute throttle, `POST /logout` clears the session.
+- The first user is created by a **console command**, not a setup page: `user:create`, with the
+  password read from an environment variable (`PHARMA_USER_PASSWORD`) when there is no terminal, so
+  it never lands in a shell history. The password column hashes with bcrypt; nothing stores plaintext.
+- `GET /listings` and `GET /media/messages/{message}` both sit behind `Authenticate`; guests are
+  redirected to the login page.
+- The whatsclaw session key stays in server config. The browser only ever reads bytes this server
+  already holds, through the authenticated media route; `storage/` is not web-served.
+- When the send path is built: key from config only, never from a request, and the route returns
+  whatsclaw's id so a receipt can be matched later.

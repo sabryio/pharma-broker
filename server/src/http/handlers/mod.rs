@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod listings;
 pub mod media;
 pub mod listings_page;
