@@ -5,22 +5,28 @@
 <h1 align="center">🏥 PharmaBroker</h1>
 
 <p align="center">
-  <strong>🌍 AI-Powered Pharmaceutical Trading Platform for Egyptian WhatsApp Groups</strong>
+  <strong>🌍 Medication trading for Egyptian WhatsApp groups, read and paired for you</strong>
 </p>
 
 <p align="center">
-  <em>Bridging the gap between medication supply and demand through intelligent automation</em>
+  <em>Pharmacists post what they have and what they need in group chats. PharmaBroker reads those posts and puts the two sides in front of a person.</em>
 </p>
 
 <p align="center">
+  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.99+-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust"></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React"></a>
+  <a href="https://www.postgresql.org"><img src="https://img.shields.io/badge/PostgreSQL-17-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
+  <a href="https://www.sqlite.org"><img src="https://img.shields.io/badge/SQLite-dev%20box-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite"></a>
+  <a href="server/LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License"></a>
 </p>
 
 <p align="center">
-  <a href="https://golang.org"><img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go"></a>
-  <a href="https://www.rust-lang.org"><img src="https://img.shields.io/badge/Rust-1.75+-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust"></a>
-  <a href="https://www.postgresql.org"><img src="https://img.shields.io/badge/PostgreSQL-18+-336791?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
-  <a href="https://grpc.io"><img src="https://img.shields.io/badge/gRPC-Protocol-244c5a?style=flat-square&logo=grpc&logoColor=white" alt="gRPC"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License"></a>
+  <a href="#-screens">Screens</a> •
+  <a href="#-architecture">Architecture</a> •
+  <a href="#-the-life-of-one-message">Pipeline</a> •
+  <a href="#-matching">Matching</a> •
+  <a href="#-running-it">Running it</a> •
+  <a href="#-http-api">API</a>
 </p>
 
 ## Before putting this on a network
@@ -41,900 +47,494 @@ A full `git bundle` is about 25 MB, over what most chat tools accept, because th
 the marketing images the tree no longer contains. The tree alone is small: `git archive --format=tar.gz
 develop` is about 2 MB. Hand over the archive unless the history itself is what is wanted.
 
-<p align="center">
-  <a href="#-features">Features</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-api-reference">API</a> •
-  <a href="#-contributing">Contributing</a>
-</p>
+---
+
+## 📖 What this is
+
+A pharmacy in Egypt buys and sells stock in WhatsApp groups. The posts are short and informal: a name
+in Arabic, sometimes misspelled, a quantity, a price, "متاح" for an offer or "مطلوب" for a request.
+Nothing about them is structured.
+
+PharmaBroker sits behind those groups. A linked WhatsApp session hands it every post, a model reads
+each one into an offer or a request, and a second pass asks the model which open posts belong together
+and why. The pharmacist gets a screen with the pairs and either confirms or rejects each one. Nothing
+is decided for them, and every decision is recorded with the person who made it.
+
+Two rules shape the code:
+
+- **The model is the only reader.** There is no rule engine that pulls a name and a strength out of
+  the text beside it. A post the model cannot read is a failed reading with an error on it, never a
+  guess dressed as a reading.
+- **A post is read once.** A retried delivery, a reparse, or a sweep picking up a row whose first
+  attempt died half way must not write a second reading or a second offer, because a duplicate is a
+  real row in the shop's data that somebody then has to explain.
+
+The app is `server/` (Rust, session-authenticated JSON API, webhook inbox, queue jobs) and `frontend/`
+(React SPA). `bridge/` and `core/` are the original Go + Rust tree, still in the repository and no
+longer what ships; see [The original tree](#-the-original-tree).
 
 ---
 
-## 📖 Overview
+## 🖼️ Screens
 
-**PharmaBroker** is an enterprise-grade, polyglot microservices platform designed to revolutionize pharmaceutical trading in Egypt. The system seamlessly integrates with WhatsApp groups where pharmacists and distributors exchange medication offers and requests in Arabic.
+Every screen below is a real capture of this tree: the SPA built with `npm run build`, served by
+`vite preview`, signed in, against the demo database (`cargo run -- db:seed demo`) with 5 offers, 6
+requests and 11 messages. The app's own palette is dark, so the screenshots are dark. The interface is
+English and left to right; the shop's data is Arabic and renders right to left inside its own cells.
 
-Using advanced **Natural Language Processing** powered by local AI models, PharmaBroker automatically extracts structured medication data from informal Arabic text, then employs a sophisticated **24-module matching engine** to connect supply with demand in real-time.
+### Dashboard
 
-### 🎯 The Problem We Solve
+![Dashboard: five offers, six requests, nothing matched yet](docs/screenshots/dashboard.jpg)
 
-In Egypt's pharmaceutical market, medication shortages are common. Pharmacists rely on WhatsApp groups to find medications, but:
+Every count comes from the same tables the lists read. Offers and requests recorded, matches waiting
+for a person, and how many of the stored messages have not been read.
 
-- **Manual monitoring** of hundreds of daily messages is exhausting
-- **Missed opportunities** when matching offers/requests aren't seen in time
-- **No tracking** of historical trades or pricing trends
-- **Language barriers** - informal Arabic text is hard to parse programmatically
+### Offers
 
-### 💡 Our Solution
+![Offers: five offers with their medication and status](docs/screenshots/offers.jpg)
 
-PharmaBroker provides an **intelligent automation layer** that:
+The sell side. Each row is a post the model read as an offer, with the medication as it was spelled
+and the groups it was seen in. "see the pairs" opens the matches this offer takes part in.
 
-1. **Ingests** WhatsApp messages in real-time
-2. **Parses** informal Arabic using local LLMs (no data leaves your infrastructure)
-3. **Matches** offers with requests using ML-optimized scoring
-4. **Learns** from operator feedback to continuously improve
-5. **Notifies** operators of high-confidence matches for quick action
+### Requests
 
----
+![Requests: six requests with their medication and status](docs/screenshots/requests.jpg)
 
-## ✨ Features
+The buy side, the same way round: what the shop needs, its status, and the pairs it belongs to.
 
-<table>
-<tr>
-<td width="50%">
+### Matches
 
-### 🤖 Intelligent AI Parsing
+![Matches: the empty state, before the matcher has run](docs/screenshots/matches.jpg)
 
-- **Arabic NLP** extraction from informal Egyptian dialect
-- **Multi-model support**: Qwen, Ministral, Gemma
-- **Local inference** via Docker Model Runner
-- **Feedback loop** for continuous improvement
+The screen is empty until the matcher runs, and it says so rather than showing a blank table. Running
+it needs a model: the pairing is the model's answer, and with no model configured there is nothing to
+show. The demo database is seeded without matches on purpose, so this is what a fresh install looks
+like.
 
-</td>
-<td width="50%">
+### Review queue
 
-### ⚖️ Advanced Matching Engine
+![Review queue: nothing waiting, and the medication spellings](docs/screenshots/review-queue.jpg)
 
-- **24 specialized modules** working in harmony
-- **Ensemble strategies**: fuzzy, embedding, full-text
-- **A/B testing framework** for strategy optimization
-- **Confidence calibration** using Platt scaling
+Where a pharmacist confirms or rejects a proposed pair. Below it, the spellings each medication goes
+by, which is how two ways of writing one drug become one medication.
 
-</td>
-</tr>
-<tr>
-<td width="50%">
+### Raw messages
 
-### 🧠 Adaptive Learning
+![Raw messages: the eleven stored posts, in Arabic, with their status](docs/screenshots/raw-messages.jpg)
 
-- **Gradient descent** weight optimization
-- **Warm-start manager** for new deployments
-- **Outlier detection** for data quality
-- **Historical affinity** learning
+Every post as it arrived, with its group, sender, how many items it produced and whether it was read.
+"Fix Failed" is for the posts whose reading failed.
 
-</td>
-<td width="50%">
+### Groups
 
-### 🛡️ Enterprise Resilience
+![Groups: the one group the session reads](docs/screenshots/groups.jpg)
 
-- **Circuit breaker** pattern (Open/Closed/Half-Open)
-- **Token rate limiting** with burst support
-- **Message deduplication** with LRU cache
-- **Retry buffer** with exponential backoff
+The conversations this install reads. A group that is not here is not read.
 
-</td>
-</tr>
-<tr>
-<td width="50%">
+### Priority medications
 
-### 📊 Real-time Observability
+![Priority medications: two medications watched first](docs/screenshots/priority-medications.jpg)
 
-- **WebSocket** live updates
-- **Prometheus metrics** integration
-- **Structured logging** (zerolog/tracing)
-- **Comprehensive audit trail**
+The medications the shop cares about first. A priority with no date says it has been one from the
+beginning rather than pretending it started today.
 
-</td>
-<td width="50%">
+### AI supervision
 
-### 🔒 Production Ready
+![AI supervision: nothing decided yet, with the counters](docs/screenshots/supervision.jpg)
 
-- **Graceful shutdown** with drain periods
-- **Health checks** and readiness probes
-- **Docker Compose** orchestration
-- **Horizontal scalability**
+What the app decided and who decided it. Zeroes here mean nothing has been reviewed yet, not that the
+counters are broken.
 
-</td>
-</tr>
-</table>
+### Audit
+
+![Audit: the decision log, empty before the first decision](docs/screenshots/audit.jpg)
+
+One line per decision, newest first. Confirming or rejecting a match writes the first line.
+
+### AI health
+
+![AI health: no model configured, and the last reading that succeeded](docs/screenshots/ai-health.jpg)
+
+Whether posts are being read and whether a model is doing it. "No model configured" is the honest
+answer on a box with no `AI_BASE_URL`: messages still arrive and are stored, and nothing new is read.
+
+Two screens are left out because they do not load against this tree: **AI Parsing** and **Debug
+recordings** still call the retired core at `localhost:8082` instead of `/api`, so both sit on a
+spinner. They are not shown here rather than shown as if they worked.
 
 ---
 
 ## 🏗️ Architecture
 
-PharmaBroker employs a **polyglot microservices architecture** that leverages the strengths of both Go and Rust:
-
-| Component           | Language   | Responsibility                                                |
-| ------------------- | ---------- | ------------------------------------------------------------- |
-| **WhatsApp Bridge** | Go         | Real-time message ingestion, resilience patterns, gRPC client |
-| **Core Engine**     | Rust       | AI parsing, matching, business logic, REST/gRPC servers       |
-| **Database**        | PostgreSQL | Persistent storage with pgvector for embeddings               |
-| **Cache**           | Redis      | Distributed caching and pub/sub (future)                      |
-
-### System Overview
-
 ```mermaid
 flowchart TB
-    subgraph External["☁️ External Systems"]
-        direction LR
-        WA["📱 WhatsApp Web<br/><small>Real-time messaging</small>"]
-        AI["🤖 Docker Model Runner<br/><small>Qwen • Ministral • Gemma</small>"]
+    subgraph Groups["WhatsApp groups"]
+        MSG["Pharmacists and brokers<br/>posting offers and requests"]
     end
 
-    subgraph Bridge["🟦 Go WhatsApp Bridge"]
+    subgraph Gateway["whatsclaw, a separate service"]
+        SESSION["the shop's linked session"]
+    end
+
+    subgraph App["pharma-broker"]
         direction TB
-        WM["<b>whatsmeow</b><br/><small>WA Web Protocol</small>"]
-        DEDUP["<b>Deduplicator</b><br/><small>LRU Cache + TTL</small>"]
-        RL["<b>Rate Limiter</b><br/><small>Token Bucket</small>"]
-        CB["<b>Circuit Breaker</b><br/><small>Failure Protection</small>"]
-        RETRY["<b>Retry Buffer</b><br/><small>Exponential Backoff</small>"]
-
-        WM --> DEDUP
-        DEDUP --> RL
-        RL --> CB
-        CB -.->|"On Failure"| RETRY
+        WH["POST /webhooks/whatsclaw<br/>HMAC-verified, stored, answered 202"]
+        API["/api, session-cookie guarded<br/>messages • offers • requests • matches"]
+        WORKER["queue:work<br/>reads posts, fetches media"]
+        SWEEP["webhooks:sweep<br/>every minute"]
     end
 
-    subgraph Core["🟧 Rust Core Engine"]
-        direction TB
-        GRPC["<b>Tonic gRPC Server</b><br/><small>Proto Contract</small>"]
-        API["<b>Axum REST API</b><br/><small>JSON Endpoints</small>"]
-        PARSER["<b>AI Parser</b><br/><small>Prompt Engineering</small>"]
-        MATCH["<b>Matching Engine</b><br/><small>24 Modules</small>"]
-        WORKERS["<b>Background Workers</b><br/><small>Janitor • MatchProcessor</small>"]
+    MODEL["OpenAI-compatible<br/>model endpoint"]
+    DB[("PostgreSQL in the container<br/>SQLite on a dev box")]
+    FILES[("storage/app/media")]
+    UI["React SPA, frontend/"]
 
-        GRPC --> PARSER
-        PARSER --> MATCH
-        MATCH --> WORKERS
-    end
-
-    subgraph Storage["💾 Data Layer"]
-        direction LR
-        PG[("🐘 <b>PostgreSQL 18</b><br/><small>pgvector enabled</small>")]
-        REDIS[("🔴 <b>Redis 8</b><br/><small>Cache & PubSub</small>")]
-    end
-
-    WA ==>|"Messages"| WM
-    CB ==>|"gRPC"| GRPC
-    RETRY -.->|"Retry"| GRPC
-    PARSER <-->|"Inference"| AI
-    GRPC --> PG
-    API --> PG
-    WORKERS --> PG
-    Core -.-> REDIS
-
-    style External fill:#2d3748,color:#fff,stroke:#4a5568
-    style Bridge fill:#00ADD8,color:#fff,stroke:#0891b2
-    style Core fill:#DEA584,color:#000,stroke:#c2410c
-    style Storage fill:#1e3a5f,color:#fff,stroke:#3b82f6
+    MSG --> SESSION
+    SESSION -->|signed delivery| WH
+    WH --> DB
+    SWEEP --> DB
+    WORKER --> DB
+    WORKER --> MODEL
+    WORKER --> FILES
+    API --> DB
+    API --> FILES
+    API -->|send a reply| SESSION
+    UI -->|same-origin /api| API
 ```
+
+| Part | Language | What it does |
+| --- | --- | --- |
+| `server/` | Rust, Laravel for Rust 0.4 | The session, the JSON API, the webhook inbox, the queue jobs, the model client, migrations |
+| `frontend/` | TypeScript, React 19 | The screens: TanStack Router and Query, tables, forms, Tailwind 4 |
+| `frontend/contract/` | TypeScript, zod | The single definition of every route and shape the app calls |
+| whatsclaw | outside this repo | The WhatsApp gateway: one linked session per shop, signed deliveries in, sends out |
+| PostgreSQL 17 | in the container | What ships |
+| SQLite | on a dev box | What the tests and a laptop use, picked by the connection string |
+| model | OpenAI-compatible | Reads a post into an offer or a request, and chooses which posts pair |
+
+The browser never talks to whatsclaw. Media arrives through `/media/messages/{id}` from bytes this
+application already holds, and the session key stays on the server.
 
 ---
 
-## 📨 Message Processing Pipeline
-
-Every WhatsApp message flows through a carefully orchestrated pipeline, from ingestion to match notification:
+## 📨 The life of one message
 
 ```mermaid
 sequenceDiagram
     autonumber
+    participant W as whatsclaw
+    participant H as /webhooks/whatsclaw
+    participant I as webhook_inbox
+    participant Q as queue:work
+    participant M as model
+    participant D as database
 
-    box rgb(45, 55, 72) External
-        participant WA as 📱 WhatsApp
-    end
-
-    box rgb(0, 173, 216) Go Bridge
-        participant B as 🌉 Bridge
-        participant D as 🔄 Dedup
-        participant R as ⚡ RateLimiter
-        participant C as 🔌 CircuitBreaker
-    end
-
-    box rgb(222, 165, 132) Rust Core
-        participant G as 📡 gRPC Server
-        participant P as 🤖 AI Parser
-        participant M as ⚖️ Matcher
-        participant W as 👷 Workers
-    end
-
-    box rgb(51, 103, 145) Storage
-        participant DB as 🐘 PostgreSQL
-    end
-
-    WA->>B: New Message Event
-    B->>D: Check Duplicate
-
-    alt Is Duplicate
-        D--xB: Drop (seen before)
-    else Is Unique
-        D->>R: Pass Through
-        R->>R: Check Token Bucket
-
-        alt Rate Limited
-            R--xB: Drop (throttled)
-        else Allowed
-            R->>C: Forward Message
-            C->>C: Check Circuit State
-
-            alt Circuit Open
-                C--xB: Queue for Retry
-            else Circuit Closed
-                C->>G: ProcessMessage RPC
-                G->>DB: INSERT raw_messages
-                G->>P: Parse Arabic Text
-                P->>P: Build Prompt + Few-Shot
-                P-->>G: ParsedItem[]
-                G->>G: Normalize Medications
-                G->>DB: INSERT offers/requests
-                G->>W: Queue for Matching
-                W->>M: Calculate Scores
-                M->>M: 5-Dimension Scoring
-                M-->>W: MatchScore + Confidence
-                W->>DB: INSERT matches
-                W-->>B: WebSocket Broadcast
-            end
+    W->>H: delivery, signed
+    H->>H: verify the HMAC
+    alt signature missing or wrong
+        H--xW: 401, nothing is stored
+    else signature good
+        H->>I: insert delivery_id (unique index)
+        Note over I: a retry of the same delivery<br/>is answered "duplicate" and writes nothing
+        H-->>W: 202 Accepted, the row is committed first
+        H->>Q: claim the row, work off the request path
+        Q->>D: participant, chat, message
+        Q->>M: read the post
+        M-->>Q: kind, name, strength
+        Q->>D: message_reading
+        alt the post was read
+            Q->>D: offer or request
+        else the read failed
+            Q->>D: the reading with its error, the post stays unread
         end
+        Q->>D: mark the delivery processed
     end
 ```
+
+Three details in that diagram are worth their own sentence, because each one is a failure that has
+already happened once:
+
+- **The row is committed before the 202 goes out.** "Stored" has to mean committed, or the answer is a
+  promise the process cannot keep.
+- **The work starts after the answer.** whatsclaw fans one message out to several endpoints, and a slow
+  answer from this one holds up every other endpoint on the session. A slow reading delays a message
+  instead of losing it.
+- **The delivery id is the dedupe.** It is stable across retries and replays of one delivery, and the
+  unique index turns a retry into "duplicate" rather than a second post.
 
 ---
 
-## ⚖️ Matching Engine Deep Dive
-
-The heart of PharmaBroker is its **24-module matching engine**, a sophisticated system that combines multiple strategies for optimal match quality.
-
-### Scoring Dimensions
-
-The matcher evaluates offer-request pairs across five weighted dimensions:
-
-```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'pie1': '#22c55e', 'pie2': '#3b82f6', 'pie3': '#8b5cf6', 'pie4': '#f59e0b', 'pie5': '#ec4899'}}}%%
-pie showData
-    title Default Scoring Weights
-    "Medication (40%)" : 40
-    "Quantity (20%)" : 20
-    "Dosage (15%)" : 15
-    "Price (15%)" : 15
-    "Recency (10%)" : 10
-```
-
-| Dimension         | Weight | Algorithm                | Description                                                          |
-| ----------------- | ------ | ------------------------ | -------------------------------------------------------------------- |
-| **💊 Medication** | 40%    | Fuzzy + Embedding Cosine | Matches medication names using edit distance and semantic similarity |
-| **📦 Quantity**   | 20%    | Fulfillment Ratio        | Calculates `min(offered, requested) / requested`                     |
-| **💉 Dosage**     | 15%    | Normalized Comparison    | Parses units (mg, g, ml) and compares numerically                    |
-| **💰 Price**      | 15%    | Budget Fit               | Score = 1.0 if `offer_price ≤ max_price`, else scaled                |
-| **⏰ Recency**    | 10%    | Exponential Decay        | Fresher items score higher (24h half-life default)                   |
-
-### Ensemble Architecture
-
-The matching engine doesn't rely on a single strategy. Instead, it uses an **ensemble of strategies** that are weighted and combined:
+## ⚖️ Matching
 
 ```mermaid
 flowchart LR
-    subgraph Input["📥 Input"]
-        OFFER["Offer"]
-        REQUEST["Request"]
+    subgraph In["open posts"]
+        O["Offer"]
+        R["Requests"]
     end
+    C["candidate list<br/>nothing filtered by name first"]
+    M["the model picks the pairs<br/>and says why in its own words"]
+    P[("matches<br/>pending")]
+    H{"a person decides"}
+    OK["confirmed"]
+    NO["rejected"]
+    A[("audit_events<br/>who decided, and when")]
 
-    subgraph Strategies["🎯 Matching Strategies"]
-        direction TB
-        FUZZY["<b>Fuzzy Matcher</b><br/><small>Levenshtein Distance</small>"]
-        EMBED["<b>Embedding Matcher</b><br/><small>Cosine Similarity</small>"]
-        FTS["<b>Full-Text Search</b><br/><small>PostgreSQL tsvector</small>"]
-        HYBRID["<b>Hybrid Filter</b><br/><small>Combined Approach</small>"]
-    end
-
-    subgraph Intelligence["🧠 Intelligence Layer"]
-        direction TB
-        ENSEMBLE["<b>Ensemble Combiner</b><br/><small>Weighted Average</small>"]
-        CAL["<b>Confidence Calibrator</b><br/><small>Platt Scaling</small>"]
-        ABTEST["<b>A/B Test Manager</b><br/><small>Strategy Comparison</small>"]
-    end
-
-    subgraph Output["📤 Output"]
-        SCORE["Final Score<br/>0.0 - 1.0"]
-        BAND["Confidence Band"]
-    end
-
-    OFFER --> Strategies
-    REQUEST --> Strategies
-    FUZZY & EMBED & FTS & HYBRID --> ENSEMBLE
-    ENSEMBLE --> CAL
-    ABTEST -.->|"Monitors"| ENSEMBLE
-    CAL --> SCORE
-    SCORE --> BAND
-
-    style Input fill:#3b82f6,color:#fff
-    style Output fill:#22c55e,color:#fff
-    style Strategies fill:#8b5cf6,color:#fff
-    style Intelligence fill:#f59e0b,color:#000
+    O --> C
+    R --> C
+    C --> M
+    M --> P
+    P --> H
+    H -->|confirm| OK
+    H -->|reject| NO
+    OK --> A
+    NO --> A
 ```
 
-### Confidence Bands & Actions
+Rust fetches the open posts and stores the answer; it does not decide. Nothing is filtered by name
+first, because two people spelling one drug differently is exactly the pair that must not be lost.
+Each suggestion carries the model's reason, so a reviewer reads why two posts belong together before
+agreeing.
 
-Based on the final calibrated score, matches are routed to different actions:
-
-| Band |   Score Range   | Action      | Description                                  |
-| :--: | :-------------: | ----------- | -------------------------------------------- |
-|  🟢  |   **≥ 0.90**    | **AUTO**    | Automatically confirmed - highest confidence |
-|  🟡  | **0.70 - 0.89** | **SUGGEST** | Suggested to operator for quick approval     |
-|  🟠  | **0.50 - 0.69** | **REVIEW**  | Queued for detailed manual review            |
-|  🔴  |   **< 0.50**    | **NONE**    | No match - scores too low                    |
-
-### Module Reference
-
-The matching engine comprises 24 specialized modules:
-
-<details>
-<summary><strong>📋 Click to expand full module list</strong></summary>
-
-| Module            | File                 | Purpose                                   |
-| ----------------- | -------------------- | ----------------------------------------- |
-| `scorer`          | `scorer.rs`          | Multi-dimensional weighted scoring        |
-| `learner`         | `learner.rs`         | Gradient descent weight optimization      |
-| `calibration`     | `calibration.rs`     | Platt scaling for probability calibration |
-| `confidence`      | `confidence.rs`      | Confidence band classification            |
-| `ensemble`        | `ensemble.rs`        | Strategy combination framework            |
-| `abtest`          | `abtest.rs`          | A/B testing infrastructure                |
-| `warm_start`      | `warm_start.rs`      | Bootstrap from historical patterns        |
-| `historical`      | `historical.rs`      | Medication affinity learning              |
-| `filter`          | `filter.rs`          | Pre-match filtering rules                 |
-| `hybrid_filter`   | `hybrid_filter.rs`   | Combined filtering strategies             |
-| `fts_search`      | `fts_search.rs`      | PostgreSQL full-text search               |
-| `embedding_cache` | `embedding_cache.rs` | Vector cache with synonyms                |
-| `thresholds`      | `thresholds.rs`      | Smooth threshold calculation              |
-| `audit`           | `audit.rs`           | Action logging                            |
-| `scheduler`       | `scheduler.rs`       | Learning job scheduling                   |
-| `weights`         | `weights.rs`         | Weight configuration                      |
-| `score_types`     | `score_types.rs`     | Type definitions                          |
-| `actions`         | `actions.rs`         | Auto-action handlers                      |
-| `arabic`          | `arabic.rs`          | Arabic text normalization                 |
-| `dosage`          | `dosage.rs`          | Dosage parsing and comparison             |
-| `fuzzy`           | `fuzzy.rs`           | Fuzzy string matching                     |
-| `service`         | `service.rs`         | Matching service interface                |
-| `engine`          | `engine.rs`          | Core engine orchestration                 |
-| `mod`             | `mod.rs`             | Module exports                            |
-
-</details>
+A match moves `pending` → `confirmed` or `rejected` once, by a person. The decision, the note and any
+agreed price go on the row, and an audit event records who made it.
 
 ---
 
-## 🛡️ Resilience Patterns
-
-The Go Bridge implements **battle-tested resilience patterns** to ensure reliable operation even under adverse conditions:
-
-### Circuit Breaker State Machine
+## 🛡️ What happens when something fails
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Closed: System Start
-
-    state Closed {
-        [*] --> Healthy: Normal Operation
-        Healthy --> Healthy: Success
-        Healthy --> Degraded: Failure
-        Degraded --> Healthy: Success (reset count)
-        Degraded --> Trigger: failures ≥ threshold
-    }
-
-    Closed --> Open: Trigger
-
-    state Open {
-        [*] --> Blocking: Reject All Calls
-        Blocking --> Blocking: Immediate Fail
-        Blocking --> Timeout: Wait resetTimeout
-    }
-
-    Open --> HalfOpen: Timeout
-
-    state HalfOpen {
-        [*] --> Testing: Allow One Call
-        Testing --> Success: Call Succeeds
-        Testing --> Failure: Call Fails
-    }
-
-    HalfOpen --> Closed: Success
-    HalfOpen --> Open: Failure
+    [*] --> stored: delivery signed and committed
+    stored --> processing: a worker claims it
+    processing --> processed: the work finished
+    processing --> stored: it failed, fewer than 3 attempts
+    processing --> failed: it failed 3 times
+    processing --> stored: the claim expired and the sweep gave it back
+    processed --> [*]
+    failed --> [*]: a person reads the error
 ```
 
-### Resilience Components
+| Guard | What it protects against |
+| --- | --- |
+| HMAC on the webhook | Anything on the network posting a message into the shop's data |
+| Unique `delivery_id` | A retry, a replay, or two workers taking one delivery |
+| Claim with a 120 s timeout | A process that dies mid-delivery holding the row forever |
+| `webhooks:sweep`, every minute | Rows whose worker died, given back without a person noticing |
+| Three attempts, then `failed` | One unreadable post spending the sweep's day on itself |
+| `schema:check` | A database built from a different tree than the binary in front of it |
 
-| Component           | Pattern             | Configuration             | Purpose                           |
-| ------------------- | ------------------- | ------------------------- | --------------------------------- |
-| **Circuit Breaker** | Fail-Fast           | 5 failures → 30s timeout  | Prevents cascade failures to Core |
-| **Rate Limiter**    | Token Bucket        | 100/min, burst 20         | Protects against message floods   |
-| **Deduplicator**    | LRU Cache           | 10k entries, 5min TTL     | Filters duplicate messages        |
-| **Retry Buffer**    | Exponential Backoff | 1000 msg buffer, 5s flush | Handles temporary failures        |
+`schema:check` is the one that is easy to skip and expensive to miss. `build.rs` hashes the names and
+bytes of every migration source into the binary, the first run records that fingerprint, and every
+later run compares. A mismatch exits non-zero and says to recreate the database. Migrations are edited
+in place while the project is in development, so a persistent database that already exists would
+otherwise keep the old schema and report success.
 
 ---
 
-## 📁 Project Structure
+## 🚀 Running it
+
+### On a dev box, SQLite and two processes
+
+You need Rust 1.99+, Node 22+, and a model endpoint if you want posts read.
+
+```sh
+# The server
+cd server
+cp .env.example .env          # APP_KEY must be 32 bytes, DATABASE_URL picks the engine
+cargo run -- migrate
+cargo run -- db:seed demo     # 5 offers, 6 requests, 11 messages, for looking at the app
+PHARMA_USER_PASSWORD='…' cargo run -- user:create --name "صيدلي" --email "you@example.test"
+cargo run -- serve --host 127.0.0.1 --port 8000
+```
+
+```sh
+# The app
+cd frontend
+(cd contract && npm ci)       # the oRPC contract's own dependencies
+npm ci
+npm run dev                   # http://localhost:3000, proxies /api, /login and /logout to :8000
+```
+
+`npm run build` produces the SPA in `frontend/dist`; `vite preview` serves it with the same three
+proxies, which is how the screenshots above were taken.
+
+The dev queue is `QUEUE_CONNECTION=database`, so readings wait for a worker:
+
+```sh
+cd server && cargo run -- queue:work
+```
+
+Without it the app accepts every delivery, stores it, and reads none, and every screen still looks
+healthy. The container compose makes this mistake impossible by running the worker as its own service.
+
+### In containers
+
+```mermaid
+flowchart TB
+    BROWSER["browser"] -->|"127.0.0.1:8090"| WEB
+    subgraph Host["the host"]
+        direction TB
+        WEB["web, nginx<br/>the only published port"]
+        S["server<br/>pharma-broker serve"]
+        WK["worker<br/>pharma-broker queue:work"]
+        MIG["migrate, one shot<br/>migrate then schema:check"]
+        P[("postgres:17<br/>pgdata volume")]
+        MODEL["Docker Model Runner<br/>/engines/v1"]
+    end
+    WEB -->|"/api, /login, /media"| S
+    MIG --> P
+    S --> P
+    WK --> P
+    S --> MODEL
+    WK --> MODEL
+```
+
+`docker-compose.rewrite.yaml` is the file: `postgres`, a one-shot `migrate`, then `server` and
+`worker` from the same image, then `web` as nginx and the only published port, on loopback
+(`127.0.0.1:8090`). It is named `.rewrite` while the original tree's `docker-compose.yaml` is still in
+the repository.
+
+```sh
+POSTGRES_PASSWORD='…' docker compose -f docker-compose.rewrite.yaml up -d --build
+```
+
+The model comes from Docker Model Runner on the host: the compose injects its endpoint into
+`AI_BASE_URL` and its name into `AI_MODEL`, and sets `--reasoning-budget 0`. The path is `/engines/v1`,
+not `/v1`; a wrong path looks exactly like a model that is down. Containers reach the host through
+`host.docker.internal`.
+
+If whatsclaw runs in a container on the same host, do not widen the port to `0.0.0.0`. Either put it on
+this project's network and post to `http://web/webhooks/whatsclaw`, or publish on the bridge gateway
+(`172.17.0.1:8090`). `AGENTS.md` has both, with what each one exposes.
+
+---
+
+## ⚙️ Configuration
+
+The server reads its environment; nothing secret lives in the tree.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `APP_KEY` | none, required | 32 bytes; `cargo run -- key:generate` writes one |
+| `APP_URL` | `http://localhost:8000` | The URL the app sees, which decides the cookie's `Secure` flag |
+| `DATABASE_URL` | `postgres://…` | `sqlite:///path?mode=rwc` picks SQLite; the string picks the engine |
+| `SESSION_DRIVER` | `database` | Sessions in the database |
+| `QUEUE_CONNECTION` | `database` | Readings and media fetch wait for `queue:work` |
+| `WHATSCLAW_BASE_URL` | none, required | The gateway, e.g. `http://127.0.0.1:3000` |
+| `WHATSCLAW_SESSION_KEY` | none, required | The session's API key. Server-side only; the browser never sees it |
+| `WHATSCLAW_WEBHOOK_SECRET` | none, required | The secret deliveries to this endpoint are signed with. Ours alone |
+| `WHATSCLAW_OPERATOR_JID` | empty | The pharmacist who receives match notifications |
+| `WHATSCLAW_MEDIA_MAX_BYTES` | `8388608` | Bigger media is refused and recorded, never truncated |
+| `WHATSCLAW_MEDIA_DIR` | `storage/app/media` | Where fetched media is written |
+| `AI_BASE_URL` | unset | OpenAI-compatible endpoint. Unset means nothing is read |
+| `AI_MODEL` | `qwen` | The model name sent with every call |
+| `AI_API_KEY` | empty | Sent as a bearer token when set |
+| `AI_PROMPT_VERSION` | `3` | Bumped when the prompt changes, so two readings are never confused |
+
+With no `AI_BASE_URL`, the app still runs: messages arrive, are stored and listed, and the AI health
+screen says no model is configured. That is the state the AI health screenshot above was taken in.
+
+---
+
+## 🔌 HTTP API
+
+Every `/api` route is behind the session cookie. The contract in `frontend/contract/src/contract.ts`
+is the same list as zod schemas, and `contract/src/check-against-server.ts` proves a running server
+still matches them.
+
+| Method | Route | What it does |
+| --- | --- | --- |
+| `GET` | `/api/session` | Who is signed in |
+| `GET` | `/api/stats` | The dashboard's counts |
+| `GET` | `/api/messages` | Stored posts, filtered and paged |
+| `GET` | `/api/messages/{message}` | One post, with its reading and its items |
+| `POST` | `/api/messages/text` | Send a message through the linked session |
+| `POST` | `/api/messages/{message}/reparse` | Read one post again |
+| `GET` | `/api/messages/failed` | Posts whose reading failed |
+| `POST` | `/api/messages/bulk/reparse`, `/bulk/delete` | The same, for a selection |
+| `GET` | `/api/offers`, `/api/requests` | The two sides of the market |
+| `POST` | `/api/offers/{offer}/reclassify` | Move a post to the other side |
+| `POST` | `/api/requests/{request}/reclassify` | The other direction |
+| `GET` | `/api/matches` | Proposed pairs, filtered by status |
+| `POST` | `/api/matches/run` | Ask the model for pairs among the open posts |
+| `PATCH` | `/api/matches/{match}` | Confirm or reject one, with a note and an agreed price |
+| `GET` | `/api/medications`, `/{id}/aliases` | Medications and the spellings they arrive as |
+| `POST` | `/api/medications`, `/api/medications/aliases` | Add a medication or a spelling |
+| `PATCH` | `/api/medications/{id}` | Rename a medication |
+| `GET`/`POST`/`DELETE` | `/api/priority-medications` | The medications the shop watches first |
+| `GET` | `/api/participants`, `/api/groups` | Who posts, and where |
+| `GET` | `/api/audit-events` | Every decision, with who made it |
+| `GET` | `/api/ai/health` | Whether posts are being read, and by what |
+| `POST` | `/webhooks/whatsclaw` | Signed deliveries from the gateway. Not session-guarded; HMAC instead |
+| `GET` | `/media/messages/{message}` | A post's media, from bytes this app holds |
+| `GET` | `/up` | Health check |
+
+---
+
+## 🧪 Tests
+
+```sh
+cd server && cargo test        # 72 tests across the test binaries, green on this tree
+cd frontend && npm test        # 75 tests in 14 files, green on this tree
+cd frontend && npm run build   # vite build, then tsc over the app
+```
+
+The suite runs on SQLite, which is why the Postgres pass in `AGENTS.md` exists: one defect hid behind
+that divergence (a duplicate check that only held where ids are assigned at commit under one writer),
+and "it holds on both" is a belief until it is run on the second engine.
+
+---
+
+## 📁 Project layout
 
 ```
 pharma-broker/
-│
-├── 🟦 bridge/                      # Go WhatsApp Bridge
-│   ├── adapters/                   # Infrastructure adapters
-│   │   ├── grpc/                   # → gRPC client to Rust Core
-│   │   ├── qr/                     # → QR code HTTP handler
-│   │   ├── resilience/             # → Retry sender
-│   │   └── whatsapp/               # → whatsmeow adapter
-│   ├── app/                        # Application orchestration
-│   │   └── bridge.go               # → Core bridge logic
-│   ├── domain/                     # Domain models
-│   │   ├── message.go              # → Message entity
-│   │   └── types.go                # → Strong types (JID, Phone)
-│   ├── ports/                      # Interface definitions
-│   │   ├── inbound.go              # → MessageSource, QRHandler
-│   │   ├── outbound.go             # → MessageSink, GroupRepo
-│   │   └── policies.go             # → Resilience interfaces
-│   ├── resilience/                 # Resilience implementations
-│   │   ├── circuit_breaker.go      # → Circuit breaker
-│   │   └── rate_limiter.go         # → Token bucket limiter
-│   ├── deduplicator/               # Message deduplication
-│   └── cmd/bridge/                 # Entry point
-│
-├── 🟧 core/                        # Rust Core Engine
-│   ├── crates/
-│   │   ├── db/                     # Database layer (SeaORM)
-│   │   │   ├── entity/             # → ORM entities
-│   │   │   ├── migration/          # → Schema migrations
-│   │   │   ├── repo/               # → Repository implementations
-│   │   │   ├── traits/             # → Repository interfaces
-│   │   │   └── service/            # → Business services
-│   │   └── ai-client/              # Generic AI client library
+├── server/                       # the Rust application
 │   ├── src/
-│   │   ├── ai/                     # AI subsystem
-│   │   │   ├── pharma_parser.rs    # → Message parser
-│   │   │   ├── feedback_loop.rs    # → Learning from corrections
-│   │   │   └── token_batcher.rs    # → Efficient batching
-│   │   ├── api/                    # REST API (Axum)
-│   │   │   ├── handlers.rs         # → Endpoint handlers
-│   │   │   └── routes.rs           # → Router configuration
-│   │   ├── grpc/                   # gRPC server (Tonic)
-│   │   │   ├── server.rs           # → Service implementation
-│   │   │   └── params.rs           # → Request/Response types
-│   │   ├── matching/               # Matching engine (24 modules)
-│   │   ├── worker/                 # Background workers
-│   │   │   ├── janitor.rs          # → Data cleanup
-│   │   │   └── match_processor.rs  # → Queue processing
-│   │   └── main.rs                 # → Application entry
-│   └── tests/                      # Integration tests
-│
-├── 📜 proto/                       # gRPC Definitions
-│   └── pharma.proto                # → Service contract
-│
-├── 🗃️ migrations/                  # SQL migrations
-├── 📊 monitoring/                  # Prometheus/Grafana configs
-├── 🐳 docker-compose.yaml          # Full stack orchestration
-└── 📋 Taskfile.yml                 # Development automation
+│   │   ├── app.rs                # application configuration: migrations, auth, routes, middleware
+│   │   ├── routes/               # web, api, webhooks
+│   │   ├── http/handlers/        # one module per resource
+│   │   ├── http/middleware/      # the HMAC check, Inertia
+│   │   ├── jobs/                 # ParseMessage, FetchMedia
+│   │   ├── services/             # the model readers, whatsclaw send and media, fingerprints
+│   │   ├── actions/              # reading a post, session events
+│   │   ├── models/               # one module per table
+│   │   └── console/              # the commands: migrate, db:seed, user:create, schema:check
+│   ├── database/migrations/      # edited in place, never added to
+│   ├── database/seeders/         # demo data for looking at the app
+│   ├── tests/                    # feature tests
+│   └── build.rs                  # hashes the migrations into the binary
+├── frontend/                     # the React app
+│   ├── src/routes/               # one file per screen
+│   ├── src/components/           # the screens' parts
+│   ├── contract/src/             # the oRPC contract and its zod schemas
+│   └── docs/screenshots/         # the captures in this README
+├── docs/rewrite/                 # how this tree replaced the original one
+├── docker-compose.rewrite.yaml   # postgres, migrate, server, worker, web
+└── AGENTS.md                     # the rules this code is written to
 ```
 
 ---
 
-## 🔌 gRPC Service Contract
-
-The Rust Core exposes a well-defined gRPC service (`proto/pharma.proto`):
-
-```protobuf
-service PharmaCore {
-    rpc ProcessMessage(RawMessage) returns (ProcessResponse);
-    rpc GetStats(StatsRequest) returns (StatsResponse);
-    rpc HealthCheck(HealthRequest) returns (HealthResponse);
-    rpc GetMonitoredGroups(MonitoredGroupsRequest) returns (MonitoredGroupsResponse);
-    rpc SyncGroups(SyncGroupsRequest) returns (SyncGroupsResponse);
-}
-```
-
-| RPC                    | Description                            | Use Case                         |
-| ---------------------- | -------------------------------------- | -------------------------------- |
-| **ProcessMessage**     | Processes an incoming WhatsApp message | Bridge → Core message forwarding |
-| **GetStats**           | Returns system statistics              | Dashboard metrics                |
-| **HealthCheck**        | Verifies service health                | Kubernetes probes                |
-| **GetMonitoredGroups** | Lists monitored group JIDs             | Bridge group filtering           |
-| **SyncGroups**         | Syncs WhatsApp groups to DB            | Initial group discovery          |
-
----
-
-## 🚀 Quick Start
-
-### Prerequisites
-
-| Tool                                                                          | Version | Purpose            |
-| ----------------------------------------------------------------------------- | ------- | ------------------ |
-| [Go](https://golang.org/dl/)                                                  | 1.25+   | WhatsApp Bridge    |
-| [Rust](https://rustup.rs/)                                                    | 1.75+   | Core Engine        |
-| [Docker](https://www.docker.com/)                                             | 24+     | Container runtime  |
-| [Task](https://taskfile.dev/)                                                 | 3+      | Build automation   |
-| [Docker Model Runner](https://docs.docker.com/desktop/features/model-runner/) | Latest  | Local AI inference |
-
-### 1. Clone & Configure
-
-```bash
-# Clone the repository
-git clone https://github.com/sabry-awad97/pharma-broker.git
-cd pharma-broker
-
-# Copy environment configuration
-cp .env.example .env
-
-# Review and customize settings
-nano .env
-```
-
-### 2. Start Infrastructure
-
-```bash
-# Start PostgreSQL and Redis
-docker compose up -d postgres redis
-
-# Wait for PostgreSQL to be healthy
-docker compose logs -f postgres
-
-# Pull AI models (first time only, ~3-5GB total)
-docker model pull ai/qwen3-vl:latest
-docker model pull ai/embeddinggemma:latest
-```
-
-### 3. Run the Application
-
-<details>
-<summary><strong>🐳 Option A: Docker Compose (Recommended)</strong></summary>
-
-```bash
-# Start all services
-docker compose up -d
-
-# View logs
-docker compose logs -f core bridge
-
-# Access services
-# REST API:  http://localhost:8080
-# gRPC:      grpc://localhost:50051
-# QR Code:   http://localhost:5050/qr
-```
-
-</details>
-
-<details>
-<summary><strong>💻 Option B: Local Development</strong></summary>
-
-```bash
-# Terminal 1: Start Rust Core
-cd core
-cargo run --release
-
-# Terminal 2: Start Go Bridge
-cd bridge
-go run ./cmd/bridge
-
-# Access QR code at http://localhost:5050/qr
-```
-
-</details>
-
-### 4. Connect WhatsApp
-
-1. Open http://localhost:5050/qr in your browser
-2. Scan the QR code with WhatsApp on your phone
-3. The bridge will start receiving messages
-
----
-
-## 📋 Task Runner Commands
-
-PharmaBroker uses [Task](https://taskfile.dev/) for build automation:
-
-```bash
-# Full stack commands (root directory)
-task                      # Build everything
-task up                   # docker compose up -d
-task down                 # docker compose down
-task logs                 # View all logs
-task dev:core             # Run Rust Core (dev mode)
-task dev:bridge           # Run Go Bridge (dev mode)
-
-# Core-specific commands (core/ directory)
-task check                # cargo check --all-targets
-task test                 # cargo test
-task clippy               # cargo clippy --fix
-task build                # cargo build --release
-task clean                # cargo clean
-```
-
----
-
-## ⚙️ Configuration Reference
-
-### Environment Variables
-
-| Variable                     | Default                  | Description                                 |
-| ---------------------------- | ------------------------ | ------------------------------------------- |
-| `DATABASE_URL`               | `postgres://...`         | PostgreSQL connection string                |
-| `REDIS_URL`                  | `redis://localhost:6379` | Redis connection string                     |
-| `API_PORT`                   | `8080`                   | REST API port                               |
-| `GRPC_PORT`                  | `50051`                  | gRPC server port                            |
-| `RUST_LOG`                   | `info`                   | Log level (trace, debug, info, warn, error) |
-| `AI_BASE_URL`                | Docker internal          | AI model endpoint                           |
-| `AI_MODEL`                   | `ai/qwen3-vl:latest`     | Primary LLM model                           |
-| `LEARNING_SCHEDULER_ENABLED` | `false`                  | Enable weight learning cron                 |
-| `LEARNING_SCHEDULER_CRON`    | `0 0 3 * * *`            | Learning schedule (3 AM daily)              |
-| `JANITOR_INTERVAL_SECS`      | `3600`                   | Cleanup worker interval                     |
-| `JANITOR_RETENTION_DAYS`     | `30`                     | Data retention period                       |
-
-### Bridge Configuration (`bridge/config.yml`)
-
-```yaml
-# gRPC connection to Rust Core
-grpc:
-  core_addr: "localhost:50051"
-  connect_timeout: 5s
-
-# WhatsApp settings
-whatsapp:
-  store_path: "./data/whatsapp.db"
-  qr_terminal: true
-  qr_timeout: 60s
-  qr_retries: 3
-
-# Resilience configuration
-resilience:
-  circuit_breaker:
-    max_failures: 5
-    timeout: 30s
-  retry_buffer:
-    max_size: 1000
-    flush_interval: 5s
-
-# Rate limiting
-rate_limit:
-  enabled: true
-  per_minute: 100
-  burst_size: 20
-
-# Message processing
-processing:
-  skip_own_messages: true
-  worker_count: 20
-  worker_queue_size: 100
-
-# Group synchronization
-group_sync:
-  interval: 5m
-
-# Deduplication
-dedup:
-  window: 30s
-  cache_size: 10000
-  cache_ttl: 5m
-  cleanup_interval: 1m
-```
-
----
-
-## 🔗 REST API Reference
-
-### Core Endpoints
-
-<details>
-<summary><strong>📦 Offers & Requests</strong></summary>
-
-| Method | Path                | Description                          |
-| ------ | ------------------- | ------------------------------------ |
-| `GET`  | `/api/offers`       | List active offers with pagination   |
-| `GET`  | `/api/offers/:id`   | Get offer by ID                      |
-| `GET`  | `/api/requests`     | List active requests with pagination |
-| `GET`  | `/api/requests/:id` | Get request by ID                    |
-
-</details>
-
-<details>
-<summary><strong>🤝 Matches</strong></summary>
-
-| Method | Path                       | Description          |
-| ------ | -------------------------- | -------------------- |
-| `GET`  | `/api/matches`             | List pending matches |
-| `GET`  | `/api/matches/:id`         | Get match details    |
-| `POST` | `/api/matches/:id/confirm` | Confirm a match      |
-| `POST` | `/api/matches/:id/reject`  | Reject a match       |
-| `GET`  | `/api/matches/stats`       | Match statistics     |
-
-</details>
-
-<details>
-<summary><strong>👥 Groups</strong></summary>
-
-| Method   | Path                       | Description           |
-| -------- | -------------------------- | --------------------- |
-| `GET`    | `/api/groups`              | List all groups       |
-| `GET`    | `/api/groups/monitored`    | List monitored groups |
-| `POST`   | `/api/groups/:jid/monitor` | Enable monitoring     |
-| `DELETE` | `/api/groups/:jid/monitor` | Disable monitoring    |
-
-</details>
-
-<details>
-<summary><strong>⚖️ Matching Engine</strong></summary>
-
-| Method | Path                     | Description              |
-| ------ | ------------------------ | ------------------------ |
-| `GET`  | `/api/weights`           | Current matching weights |
-| `PUT`  | `/api/weights`           | Update weights           |
-| `POST` | `/api/weights/learn`     | Trigger learning job     |
-| `GET`  | `/api/calibration/stats` | Calibration metrics      |
-| `GET`  | `/api/abtest/stats`      | A/B test results         |
-| `POST` | `/api/abtest/create`     | Create A/B test          |
-
-</details>
-
-<details>
-<summary><strong>🔍 Review Queue</strong></summary>
-
-| Method | Path                      | Description              |
-| ------ | ------------------------- | ------------------------ |
-| `GET`  | `/api/review/queue`       | Pending reviews          |
-| `POST` | `/api/review/:id/approve` | Approve with corrections |
-| `POST` | `/api/review/:id/reject`  | Reject item              |
-| `GET`  | `/api/review/stats`       | Queue statistics         |
-
-</details>
-
-<details>
-<summary><strong>📊 System</strong></summary>
-
-| Method | Path         | Description          |
-| ------ | ------------ | -------------------- |
-| `GET`  | `/health`    | Health check         |
-| `GET`  | `/metrics`   | Prometheus metrics   |
-| `GET`  | `/api/stats` | Dashboard statistics |
-| `GET`  | `/api/audit` | Audit log entries    |
-
-</details>
-
-### WebSocket Events
-
-Connect to `/api/ws` for real-time updates:
-
-```json
-{ "type": "match_created", "data": { "id": "...", "score": 0.92 } }
-{ "type": "match_confirmed", "data": { "id": "...", "operator": "..." } }
-{ "type": "new_offer", "data": { "id": "...", "medication": "..." } }
-{ "type": "new_request", "data": { "id": "...", "medication": "..." } }
-```
-
----
-
-## 🧪 Testing
-
-### Unit Tests
-
-```bash
-# Go tests
-cd bridge && go test ./... -v
-
-# Rust tests
-cd core && cargo test
-
-# With coverage
-cd core && cargo llvm-cov --html
-open target/llvm-cov/html/index.html
-```
-
-### Integration Tests
-
-```bash
-# Requires Docker (testcontainers)
-cd core && cargo test --features integration-tests
-
-# Specific test
-cargo test test_matching_engine --features integration-tests
-```
-
-### Load Testing
-
-```bash
-# Using k6 (install: https://k6.io)
-k6 run tests/load/matching.js
-```
-
----
-
-## 🤝 Contributing
-
-We welcome contributions! Please follow these steps:
-
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Write** tests for your changes
-4. **Run** the test suite (`task test`)
-5. **Commit** with conventional commits (`git commit -m 'feat: add amazing feature'`)
-6. **Push** to your branch (`git push origin feature/amazing-feature`)
-7. **Open** a Pull Request
-
-### Code Style
-
-- **Go**: Follow [Effective Go](https://golang.org/doc/effective_go) and use `gofmt`
-- **Rust**: Follow [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/) and use `cargo fmt`
+## 🗂️ The original tree
+
+`bridge/` (Go, whatsmeow, gRPC client), `core/` (Rust, Axum, gRPC server, the 24-module matcher),
+`proto/`, `docker-compose.yaml` and `Taskfile.yml` are the tree this application replaced. They are
+still in the repository, they are not what runs, and they are not maintained: whatsclaw replaced the
+bridge, and `server/` replaced the core. `docs/rewrite/` records what the replacement had to keep and
+why. Nothing in this README describes that tree any more.
 
 ---
 
 ## 📄 License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
+MIT. See [server/LICENSE.md](server/LICENSE.md).
 
 ## 🙏 Acknowledgments
 
-<table>
-<tr>
-<td align="center">
-<a href="https://github.com/tulir/whatsmeow">
-<strong>whatsmeow</strong><br/>
-<sub>WhatsApp Web Go library</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://www.sea-ql.org/SeaORM/">
-<strong>SeaORM</strong><br/>
-<sub>Async ORM for Rust</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://github.com/tokio-rs/axum">
-<strong>Axum</strong><br/>
-<sub>Web framework for Rust</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://github.com/hyperium/tonic">
-<strong>Tonic</strong><br/>
-<sub>gRPC for Rust</sub>
-</a>
-</td>
-</tr>
-<tr>
-<td align="center">
-<a href="https://github.com/uber-go/fx">
-<strong>Uber FX</strong><br/>
-<sub>DI framework for Go</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://docs.docker.com/desktop/features/model-runner/">
-<strong>Docker Model Runner</strong><br/>
-<sub>Local AI inference</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://github.com/pgvector/pgvector">
-<strong>pgvector</strong><br/>
-<sub>Vector similarity for PostgreSQL</sub>
-</a>
-</td>
-<td align="center">
-<a href="https://github.com/rs/zerolog">
-<strong>zerolog</strong><br/>
-<sub>Fast structured logging</sub>
-</a>
-</td>
-</tr>
-</table>
-
----
-
-<p align="center">
-  Made with ❤️ for the Egyptian pharmaceutical community
-</p>
+- [Laravel for Rust](https://github.com/laravel-rust/laravel-rust) for the application framework
+- [whatsmeow](https://github.com/tulir/whatsmeow) for the WhatsApp protocol, through whatsclaw
+- [TanStack](https://tanstack.com) for the router, the query layer and the tables
+- [shadcn/ui](https://ui.shadcn.com) and [Radix](https://www.radix-ui.com) for the components
+- The pharmacists of Giza who answered "what does this post actually mean"
