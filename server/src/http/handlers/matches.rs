@@ -285,7 +285,7 @@ pub async fn review(
 
     laravel::db::transaction(async |tx| {
         let mut query = tx.query(laravel::db::AssertSqlSafe(
-            "update matches set status = ?, notes = ?, reviewed_at = current_timestamp where id = ?",
+            "update matches set status = ?, notes = ?, reviewed_at = ? where id = ?",
         ));
 
         query = query.bind(status.to_owned());
@@ -295,7 +295,9 @@ pub async fn review(
             None => query.bind(Option::<String>::None),
         };
 
-        query.bind(id).statement().await?;
+        // The app's clock with its zone, not `current_timestamp`: a zone-less text is read as local
+        // time by the browser, so the review would show two hours early in Cairo.
+        query.bind(laravel::now().timestamp()).bind(id).statement().await?;
 
         Ok(())
     })

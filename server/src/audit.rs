@@ -13,7 +13,7 @@ use laravel::prelude::*;
 pub async fn record(actor: Option<i64>, action: &str, subject_type: &str, subject_id: i64, detail: Option<String>) {
     let written = laravel::db::transaction(async |tx| {
         let mut query = tx.query(laravel::db::AssertSqlSafe(
-            "insert into audit_events (actor_id, action, subject_type, subject_id, detail, created_at, updated_at) values (?, ?, ?, ?, ?, current_timestamp, current_timestamp)",
+            "insert into audit_events (actor_id, action, subject_type, subject_id, detail, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?)",
         ));
 
         query = match actor {
@@ -27,6 +27,13 @@ pub async fn record(actor: Option<i64>, action: &str, subject_type: &str, subjec
             Some(text) => query.bind(text),
             None => query.bind(Option::<String>::None),
         };
+
+        // The app's clock, in UTC, written with its zone. `current_timestamp` would write a zone-less
+        // "2026-12-17 16:38:17" that a browser reads as local time, and a Cairo reviewer would see a
+        // decision made at 18:38 as 16:38.
+        let at = laravel::now().timestamp();
+
+        query = query.bind(at).bind(at);
 
         query.statement().await?;
 
@@ -62,7 +69,7 @@ pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
                     "subject_type": row.try_get::<String>("subject_type")?,
                     "subject_id": row.try_get::<i64>("subject_id")?,
                     "detail": row.try_get::<Option<String>>("detail")?,
-                    "created_at": row.try_get::<String>("created_at")?,
+                    "created_at": row.try_get::<laravel::time::Timestamp>("created_at")?,
                 }))
             })
             .collect::<laravel::Result<Vec<_>>>()

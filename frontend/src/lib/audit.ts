@@ -14,3 +14,18 @@ const WORDS: Record<string, string> = {
 export function describeAction(action: string): string {
   return WORDS[action] ?? action
 }
+
+/**
+ * What the decision was about, named rather than coded: "Match #2", not "match #2" and not a bare id.
+ * A subject the screen has no name for is shown as its type, for the same reason as an unlabelled
+ * action: it is a decision, and hiding it would be worse than reading the code.
+ */
+const SUBJECTS: Record<string, string> = {
+  match: 'Match',
+  medication: 'Medication',
+  priority_medication: 'Priority medication',
+}
+
+export function describeSubject(type: string, id: number): string {
+  return `${SUBJECTS[type] ?? type} #${id}`
+}

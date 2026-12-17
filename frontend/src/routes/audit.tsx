@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useAuditEvents } from '@/hooks/use-audit-events'
-import { describeAction } from '@/lib/audit'
+import { describeAction, describeSubject } from '@/lib/audit'
 import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/audit')({
@@ -68,10 +68,10 @@ function Audit() {
                       {event.actor_name ?? <span className="text-muted-foreground">the system</span>}
                     </td>
                     <td className="px-4 py-3">
-                      {describeAction(event.action)}
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {event.subject_type} #{event.subject_id}
-                      </span>
+                      <div>{describeAction(event.action)}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {describeSubject(event.subject_type, event.subject_id)}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">{event.detail ?? '-'}</td>
                   </tr>

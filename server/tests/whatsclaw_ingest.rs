@@ -418,6 +418,20 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         .assert_ok()
         .assert_json_count_at("data", 1);
 
+    // Red if the reviewed time goes back to `current_timestamp`: a zone-less text is read as local
+    // time by the browser, so a decision made at 18:38 in Cairo would show as 16:38.
+    let reviewed_at_text: String = laravel::db::table("matches")
+        .filter(laravel::db::col("id").eq(1))
+        .value("reviewed_at")
+        .await
+        .unwrap()
+        .expect("reviewed_at");
+
+    assert!(
+        reviewed_at_text.ends_with('Z') || reviewed_at_text.contains("+00:00"),
+        "reviewed_at carries no zone: {reviewed_at_text}"
+    );
+
     let reviewed_at: Option<String> = laravel::db::table("matches")
         .filter(laravel::db::col("id").eq(1))
         .value("reviewed_at")
@@ -441,6 +455,19 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
         // The name is joined, not looked up per row: a feed that shows ids is a feed nobody reads.
         // It is the signed-in person's own name, read from the factory rather than assumed.
         .assert_json_path("data.0.actor_name", json!(user.name));
+
+    // Same property for the audit row: the moment it records has to carry its zone, or the feed
+    // shows every decision two hours early in Cairo.
+    let written_at: String = laravel::db::table("audit_events")
+        .value("created_at")
+        .await
+        .unwrap()
+        .expect("created_at");
+
+    assert!(
+        written_at.ends_with('Z') || written_at.contains("+00:00"),
+        "the audit row carries no zone: {written_at}"
+    );
 }
 
 #[laravel::test]
