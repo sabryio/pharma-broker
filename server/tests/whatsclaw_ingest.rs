@@ -89,11 +89,17 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
 
     // The list says the message has been read, computed from the reading rather than stored.
     // Red if the flag stops being derived: it would come back false for a message with a reading.
+    //
+    // The Items column is the same kind of figure: counted in SQL from the offers and requests that
+    // point at the post. Red if it goes back to being a constant - the column used to print an em
+    // dash on every row because nothing ever filled it.
     app.get("/api/messages")
         .acting_as(&user)
         .await
         .assert_ok()
-        .assert_json_path("data.0.processed", true);
+        .assert_json_path("data.0.processed", true)
+        .assert_json_path("data.0.offer_count", 1)
+        .assert_json_path("data.0.request_count", 0);
 }
 
 #[laravel::test]
@@ -164,6 +170,15 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
 
     assert_eq!(offers, 0);
     assert_eq!(requests, 0);
+
+    // And the list says so: zero produced items rather than an em dash or a guess.
+    let user = signed_in().await;
+    app.get("/api/messages")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.offer_count", 0)
+        .assert_json_path("data.0.request_count", 0);
 }
 
 #[laravel::test]

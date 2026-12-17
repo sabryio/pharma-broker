@@ -127,6 +127,9 @@ export const Message = z.object({
 /** A message as the list shows it: the row plus what its readings say. */
 export const MessageRow = Message.extend({
   processed: z.boolean(),
+  // What this post produced, counted by the server from the offers and requests that point at it.
+  offer_count: z.number().int(),
+  request_count: z.number().int(),
   reading_error: z.string().nullish(),
 })
 

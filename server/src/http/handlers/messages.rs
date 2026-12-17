@@ -165,6 +165,10 @@ pub struct MessageRow {
     message: Message,
     processed: bool,
     reading_error: Option<String>,
+    /// What this post produced. Counted in SQL from the offers and requests that point at it, so the
+    /// list cannot claim an item the shop does not hold.
+    offer_count: i64,
+    request_count: i64,
 }
 
 /// The page of messages a request asks for, filtered, ordered and counted in SQL.
@@ -208,7 +212,10 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
     let order = if query.sort == "asc" { "asc" } else { "desc" };
     let page_sql = format!(
         "select m.id as id, case when r.readings is null then 0 else 1 end as processed, \
-         r.reading_error as reading_error {READINGS_JOIN}{where_clause} order by m.id {order} limit ? offset ?"
+         r.reading_error as reading_error, \
+         (select count(*) from offers o where o.message_id = m.id) as offer_count, \
+         (select count(*) from requests q where q.message_id = m.id) as request_count \
+         {READINGS_JOIN}{where_clause} order by m.id {order} limit ? offset ?"
     );
     let count_sql = format!("select count(*) as total {READINGS_JOIN}{where_clause}");
 
@@ -241,6 +248,8 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
                 row.try_get::<i64>("id")?,
                 row.try_get::<i64>("processed")? != 0,
                 row.try_get::<Option<String>>("reading_error")?,
+                row.try_get::<i64>("offer_count")?,
+                row.try_get::<i64>("request_count")?,
             ));
         }
 
@@ -250,7 +259,7 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
 
     // The rows themselves come from the model, so the column list lives in one place; the raw query
     // only decided which ids are on this page and what their readings say.
-    let ids: Vec<i64> = found.iter().map(|(id, _, _)| *id).collect();
+    let ids: Vec<i64> = found.iter().map(|(id, _, _, _, _)| *id).collect();
 
     let mut messages = if ids.is_empty() {
         Vec::new()
@@ -263,7 +272,7 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
 
     let mut rows: Vec<MessageRow> = Vec::new();
 
-    for (id, processed, reading_error) in found {
+    for (id, processed, reading_error, offer_count, request_count) in found {
         let Some(position) = messages.iter().position(|message| message.id == id) else {
             continue;
         };
@@ -272,6 +281,8 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
             message: messages.remove(position),
             processed,
             reading_error,
+            offer_count,
+            request_count,
         });
     }
 

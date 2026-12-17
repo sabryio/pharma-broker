@@ -32,8 +32,10 @@ function toRawMessage(row: Message | MessageRow): RawMessage {
     groupId: NIL_UUID,
     groupName: row.group_name ?? null,
     groupJid: row.chat ?? null,
-    offerCount: 0,
-    requestCount: 0,
+    // The list route counts them; the detail route answers a bare row, so it cannot say. A dash on a
+    // detail row is honest; a zero everywhere was not.
+    offerCount: 'offer_count' in row ? row.offer_count : 0,
+    requestCount: 'request_count' in row ? row.request_count : 0,
     // Computed from the reading that exists, never stored: a message is processed when one does.
     // The detail route answers a bare row, so it cannot say.
     status:
