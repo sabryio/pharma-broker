@@ -23,6 +23,12 @@ export const PageInput = z.object({
   per_page: z.number().int().min(1).max(100).optional(),
 })
 
+/** What a list of messages can be narrowed by. */
+export const MessageFilter = z.object({
+  search: z.string().optional(),
+  sort: z.enum(['asc', 'desc']).optional(),
+})
+
 export const Message = z.object({
   id: z.number().int(),
   // whatsclaw's id and WhatsApp's id: null until a send has an answer, and for a send that failed.
@@ -110,7 +116,7 @@ export const contract = {
   messages: {
     list: oc
       .route({ method: 'GET', path: '/api/messages' })
-      .input(PageInput)
+      .input(PageInput.merge(MessageFilter))
       .output(Paginated(Message)),
     get: oc
       .route({ method: 'GET', path: '/api/messages/{message}' })

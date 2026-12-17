@@ -17,21 +17,21 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 function toRawMessage(row: MessageRow): RawMessage {
   return {
     id: String(row.id),
-    externalId: row.external_id,
+    externalId: row.external_id ?? null,
     content: row.body ?? '',
     timestamp: row.sent_at ?? row.created_at,
     processedAt: null,
-    error: row.media_error ?? row.send_error,
+    error: row.media_error ?? row.send_error ?? null,
     replyToId: null,
     replyToContent: null,
     replyToSender: null,
     createdAt: row.created_at,
     participantId: NIL_UUID,
-    participantName: row.sender_number ?? row.sender,
-    participantJid: row.sender_jid ?? row.sender,
+    participantName: row.sender_number ?? row.sender ?? null,
+    participantJid: row.sender_jid ?? row.sender ?? null,
     groupId: NIL_UUID,
-    groupName: row.group_name,
-    groupJid: row.chat,
+    groupName: row.group_name ?? null,
+    groupJid: row.chat ?? null,
     offerCount: 0,
     requestCount: 0,
   }
@@ -87,9 +87,15 @@ export async function getRawMessages(
   if (start_date) queryParams.start_date = start_date
   if (end_date) queryParams.end_date = end_date
 
-  // The list route pages by page number; the filters the page sends are not on the contract yet.
+  // The list route pages by page number and narrows by search and sort. Status and dates are not
+  // on the contract yet: a status needs the row to carry a processed flag it does not have.
   const page = Math.floor(offset / Math.max(1, limit)) + 1
-  const result = await contract().messages.list({ page, per_page: limit })
+  const result = await contract().messages.list({
+    page,
+    per_page: limit,
+    search: search || undefined,
+    sort: sort_order === 'asc' ? 'asc' : 'desc',
+  })
 
   return {
     success: true,

@@ -4,6 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::Whatsclaw;
+use crate::http::pages::{MessageQuery, page_size};
 use crate::jobs::ParseMessage;
 use crate::models::{Message, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
@@ -129,12 +130,27 @@ pub struct SendForm {
 }
 
 pub async fn index(
-    Query(query): Query<crate::http::pages::PageQuery>,
+    Query(query): Query<MessageQuery>,
 ) -> laravel::Result<Json<laravel::pagination::Paginator<Message>>> {
-    let messages = Message::query()
-        .order_by(Message::id.desc())
-        .paginate(crate::http::pages::page_size(query.per_page))
-        .await?;
+    let mut messages = Message::query();
+
+    if !query.search.trim().is_empty() {
+        let pattern = format!("%{}%", query.search.trim());
+
+        messages = messages.filter(laravel::db::any([
+            Message::body.like(pattern.clone()),
+            Message::peer.like(pattern.clone()),
+            Message::chat.like(pattern),
+        ]));
+    }
+
+    let messages = if query.sort == "asc" {
+        messages.order_by(Message::id.asc())
+    } else {
+        messages.order_by(Message::id.desc())
+    }
+    .paginate(page_size(query.per_page))
+    .await?;
 
     Ok(Json(messages))
 }

@@ -25,9 +25,10 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 ## Next, in order
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
-   the two bulk calls (delete, re-read) are on the contract and wired. Still open: the list's filters
-   (search, status, dates, sort), mark-processed (which needs a processed flag the row does not
-   carry yet) and the failed-message list. The Status column is hidden rather than filled with
+   the two bulk calls (delete, re-read) are on the contract and wired, and the list narrows by
+   search (body, peer, chat) and sorts by time. Still open: the status filter and the date range
+   (both need the row's processed flag or a timestamp comparison the query builder takes as a
+   Timestamp value), mark-processed (needs that flag), and the failed-message list. The Status column is hidden rather than filled with
    "unknown" until that flag exists.
 2. **AI health** - `GET /api/ai/health` from the existing parser seam. Done means: the AI Health page
    shows the model's state instead of an error.

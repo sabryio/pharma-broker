@@ -192,3 +192,35 @@ async fn a_message_nothing_depends_on_is_deleted(app: Application) {
 
     assert_eq!(messages, 0);
 }
+
+#[laravel::test]
+async fn the_list_narrows_to_what_was_searched_for(app: Application) {
+    for (id, text) in [
+        ("wamid-20", "متوفر اوجمنتين 20 علبه AMOX"),
+        ("wamid-21", "ازيك يا دكتور CONGESTAL"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("messages", 2).await;
+
+    // Red if the search filter is dropped: both rows would come back.
+    app.get("/api/messages?search=AMOX")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json(json!({ "total": 1 }));
+
+    app.get("/api/messages")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 2);
+}

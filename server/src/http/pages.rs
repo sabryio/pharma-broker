@@ -6,6 +6,20 @@ pub struct PageQuery {
     pub per_page: u64,
 }
 
+/// What a list of messages can be narrowed by. Every field is optional: an absent one does not
+/// narrow anything.
+#[laravel::query]
+pub struct MessageQuery {
+    #[default = 20]
+    pub per_page: u64,
+    /// Matched against the message body and the chat it came from.
+    #[default]
+    pub search: String,
+    /// `asc` puts the oldest first; anything else keeps the newest first.
+    #[default]
+    pub sort: String,
+}
+
 /// Rows per page, held to what one screen can use. Every list route reads its page size through
 /// this, so the cap is stated once.
 pub fn page_size(requested: u64) -> u64 {
