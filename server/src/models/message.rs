@@ -28,6 +28,12 @@ pub struct Message {
     pub kind: String,
     /// The text, or a media caption. Null when the message has no text.
     pub body: Option<String>,
+    /// The sender and the content with its figures, hashed. Two posts with the same fingerprint are
+    /// the same post seen in another group.
+    pub fingerprint: Option<String>,
+    /// The message whose reading this one reused, when it was a copy. `None` means this post paid for
+    /// its own reading.
+    pub reading_message_id: Option<i64>,
     pub state: Option<String>,
     pub media_mime: Option<String>,
     pub media_size_bytes: Option<i64>,

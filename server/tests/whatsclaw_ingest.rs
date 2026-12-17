@@ -82,6 +82,24 @@ async fn message_ids() -> Vec<i64> {
     .unwrap_or_default()
 }
 
+/// The same delivery, posted in a named group: two copies of one post differ only in where they were
+/// posted, which is exactly the case the fingerprint is there for.
+fn delivery_in(id: &str, text: &str, peer: &str) -> String {
+    let mut value: serde_json::Value = serde_json::from_str(&delivery(id, text)).unwrap_or_default();
+    value["data"]["message"]["peer"] = serde_json::json!(peer);
+    value["data"]["message"]["chat"] = serde_json::json!(peer);
+    value.to_string()
+}
+
+/// The same delivery from a named sender.
+fn delivery_from(id: &str, text: &str, sender: &str) -> String {
+    let mut value: serde_json::Value = serde_json::from_str(&delivery(id, text)).unwrap_or_default();
+    value["data"]["message"]["sender_number"] = serde_json::json!(sender);
+    value["data"]["message"]["sender"] = serde_json::json!(format!("{sender}@s.whatsapp.net"));
+    value["data"]["message"]["sender_jid"] = serde_json::json!(format!("{sender}@s.whatsapp.net"));
+    value.to_string()
+}
+
 /// Wait for the follow-up work the receiver queues after its answer. The receiver deliberately
 /// does not wait for it, so a test cannot assert on it the moment the response lands.
 async fn wait_for_count(table: &str, expected: u64) {
@@ -727,4 +745,127 @@ async fn a_claimed_delivery_is_not_taken_while_the_claim_is_live(app: Applicatio
     assert_eq!(taken, 0, "a live claim must not be taken back");
     let messages: u64 = laravel::db::table("messages").count().await.unwrap();
     assert_eq!(messages, 0);
+}
+
+#[laravel::test]
+async fn the_same_post_in_two_groups_is_one_offer(app: Application) {
+    // The shop posts the same text in two groups. Two messages, because each really was posted in
+    // that group - and one offer, because it is one offer. Red if the fingerprint stops being
+    // consulted: the second copy would be read again and the shop would see the offer twice.
+    for (id, peer) in [("wamid-40", "group-a@g.us"), ("wamid-41", "group-b@g.us")] {
+        let body = delivery_in(id, "متوفر اوجمنتين 20 علبه سعر 95", peer);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 2).await;
+    wait_for_count("offers", 1).await;
+
+    // Give a second reading every chance to appear before saying there is only one.
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    let readings: u64 = laravel::db::table("message_readings").count().await.unwrap();
+
+    assert_eq!(offers, 1, "one post is one offer, however many groups it was posted in");
+    assert_eq!(readings, 1, "the second copy must reuse the reading, not buy another");
+
+    // And the copy says what it is: it records whose reading it reused.
+    let reused: u64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select count(*) as total from messages where reading_message_id is not null".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("total"))
+            .transpose()
+            .map(|total| total.unwrap_or(0) as u64)
+    })
+    .await
+    .unwrap_or(0);
+    assert_eq!(reused, 1, "the copy records the message whose reading it reused");
+}
+
+#[laravel::test]
+async fn two_shops_posting_the_same_text_are_two_offers(app: Application) {
+    // Two different people offering the same medicine at the same price are two real offers. Red if
+    // the sender leaves the fingerprint: they would collapse into one and a shop would lose its post.
+    for (id, sender) in [("wamid-42", "201000000001"), ("wamid-43", "201000000002")] {
+        let body = delivery_from(id, "متوفر اوجمنتين 20 علبه سعر 95", sender);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 2).await;
+    wait_for_count("offers", 2).await;
+
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    assert_eq!(offers, 2);
+}
+
+#[laravel::test]
+async fn the_same_shop_posting_a_new_price_is_a_new_post(app: Application) {
+    // Same sender, same words, a different price: a new post, not a copy. Red if the figures leave the
+    // fingerprint - the shop's second offer at the new price would vanish into the first.
+    for (id, price) in [("wamid-44", "95"), ("wamid-45", "90")] {
+        let body = delivery(id, &format!("متوفر اوجمنتين 20 علبه سعر {price}"));
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 2).await;
+    wait_for_count("offers", 2).await;
+
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    assert_eq!(offers, 2);
+}
+
+#[laravel::test]
+async fn reading_the_same_message_twice_does_not_double_the_offer(app: Application) {
+    let body = delivery("wamid-46", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("offers", 1).await;
+
+    // A reparse somebody asks for on purpose, and a retried delivery: neither may write a second
+    // offer. Red if the reader stops checking for an existing reading.
+    let id = message_ids().await.first().copied().unwrap_or(0);
+    let _ = (app::jobs::ParseMessage { message_id: id }).dispatch().await;
+    let _ = (app::jobs::ParseMessage { message_id: id }).dispatch().await;
+
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    let readings: u64 = laravel::db::table("message_readings").count().await.unwrap();
+
+    assert_eq!(offers, 1, "one message is one offer, however many times it is read");
+    assert_eq!(readings, 1);
 }

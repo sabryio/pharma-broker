@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::actions::session_events::{DisconnectAction, classify_disconnect};
 use crate::jobs::{FetchMedia, ParseMessage};
-use crate::models::{Chat, Message, Participant, WebhookInbox};
+use crate::models::{Chat, Message, MessageReading, Participant, WebhookInbox};
 
 /// The webhook envelope: one delivery per event (`webhook_service.rs:52-67`).
 #[derive(Debug, Deserialize)]
@@ -290,6 +290,54 @@ pub async fn sweep() -> laravel::Result<u64> {
     Ok(due.len() as u64)
 }
 
+/// How long a copy may reuse an earlier post's reading. A pharmacy cross-posts inside a trading day;
+/// the same text at the same price the next morning is a new offer the shop wants counted, and a
+/// changed price already keys differently. Twenty-four hours would swallow tomorrow's genuine repost.
+const REUSE_WINDOW_HOURS: i64 = 12;
+
+/// The earlier message whose reading this one may reuse, if there is one inside the window.
+///
+/// Returns the message id that was reused, and records it on this row so the copy says what it is:
+/// a post that was seen again rather than a post somebody read.
+async fn reuse_reading(message: &Message) -> laravel::Result<Option<i64>> {
+    let Some(fingerprint) = message.fingerprint.as_deref() else {
+        return Ok(None);
+    };
+
+    let cutoff = laravel::now().minus(REUSE_WINDOW_HOURS.hours());
+
+    let Some(earlier) = Message::query()
+        .filter(Message::fingerprint.eq(fingerprint))
+        .filter(Message::id.ne(message.id))
+        .filter(Message::created_at.ge(cutoff))
+        .order_by(Message::id.desc())
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+
+    // The earlier post does not have to have been read yet: two copies usually arrive seconds apart,
+    // long before the reader has looked at either. What is reused is the post, not the timing - the
+    // same text read once gives the same answer, and if the first copy turns out not to be a listing
+    // then neither is this one, which is the truthful outcome rather than a second model call.
+
+    laravel::db::transaction(async |tx| {
+        tx.query(AssertSqlSafe(
+            "update messages set reading_message_id = ? where id = ?".to_owned(),
+        ))
+        .bind(earlier.id)
+        .bind(message.id)
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await?;
+
+    Ok(Some(earlier.id))
+}
+
 /// The participant row for a JID, created the first time that person writes. A later message fills
 /// in a name or a number that an earlier one did not carry.
 async fn participant_for(jid: &str, number: Option<&str>, name: Option<&str>) -> laravel::Result<i64> {
@@ -369,6 +417,14 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         chat_id,
         kind: &message.kind,
         body: message.body.clone(),
+        // Computed here, from the content only, because the decision that skips a model call has to
+        // be made before the reader is allowed to spend one - and it must not depend on anything the
+        // reader produced.
+        fingerprint: Some(crate::services::fingerprint::of(
+            message.sender_number.as_deref().unwrap_or(""),
+            message.body.as_deref().unwrap_or(""),
+        )),
+        reading_message_id: Option::<i64>::None,
         state: message.state.clone(),
         media_mime: message.media.as_ref().and_then(|media| media.mime.clone()),
         media_size_bytes: message.media.as_ref().and_then(|media| media.size_bytes),
@@ -387,11 +443,19 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
     let message_id = stored.id;
     let has_media = stored.media_mime.is_some() || stored.media_size_bytes.is_some();
 
-    laravel::task::spawn(async move {
-        let parsed = (ParseMessage { message_id }).dispatch().await;
+    // The same shop posts the same text in several groups, and each copy is its own message because
+    // each really was posted in that group. What must not happen twice is the reading: one post is
+    // one offer, and one model call. So a copy that matches an earlier post's fingerprint inside the
+    // window reuses that post's reading instead of being read again.
+    let reused = reuse_reading(&stored).await?;
 
-        if let Err(error) = parsed {
-            tracing::error!(%error, message_id, "the reading could not be queued");
+    laravel::task::spawn(async move {
+        if reused.is_none() {
+            let parsed = (ParseMessage { message_id }).dispatch().await;
+
+            if let Err(error) = parsed {
+                tracing::error!(%error, message_id, "the reading could not be queued");
+            }
         }
 
         if has_media {

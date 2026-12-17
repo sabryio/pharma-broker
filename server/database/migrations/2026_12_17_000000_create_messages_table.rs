@@ -25,6 +25,13 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.foreign_id("chat_id").nullable().references("chats").null_on_delete();
             table.string("kind");
             table.text("body").nullable();
+            // What makes two posts the same post: the sender and the content with its figures, and
+            // nothing the model produced. Indexed because every delivery looks it up before the
+            // reader is allowed to spend a model call.
+            table.string("fingerprint").nullable().index();
+            // Set when this post was a copy of an earlier one: the message whose reading it reused.
+            // The row stays - it really was posted in that group - and the offer stays one.
+            table.foreign_id("reading_message_id").nullable().references("messages").null_on_delete();
             table.string("state").nullable();
             table.string("media_mime").nullable();
             table.big_integer("media_size_bytes").nullable();

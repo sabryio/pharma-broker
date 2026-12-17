@@ -16,6 +16,18 @@ impl ParseMessage {
     async fn handle(self, parser: Section<AiParser>) -> laravel::Result<()> {
         let message = Message::find_or_fail(self.message_id).await?;
 
+        // A post is read once. Running the reader again for the same message - a reparse, a retried
+        // delivery, a sweep picking up a row whose first attempt died half way - must not write a
+        // second reading or a second offer: one post is one offer, and a duplicate is a real row in
+        // the shop's data that somebody then has to explain.
+        if MessageReading::query()
+            .filter(MessageReading::message_id.eq(message.id))
+            .exists()
+            .await?
+        {
+            return Ok(());
+        }
+
         let Some(reading) = read_message::read(message.body.as_deref().unwrap_or_default(), &parser).await else {
             return Ok(());
         };
