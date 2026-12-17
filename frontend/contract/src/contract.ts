@@ -24,13 +24,16 @@ export const Listing = z.object({
 export const Message = z.object({
   id: z.number().int(),
   external_id: z.string(),
+  provider_message_id: z.string().nullable(),
   group_jid: z.string(),
   group_name: z.string().nullable(),
   sender_jid: z.string().nullable(),
   sender_phone: z.string().nullable(),
   sender_name: z.string().nullable(),
   content: z.string(),
-  sent_unix: z.number().int().nullable(),
+  media: z.string().nullable(),
+  media_refused: z.string().nullable(),
+  sent_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 })

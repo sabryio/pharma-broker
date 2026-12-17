@@ -108,3 +108,35 @@ What this means for the code that exists: the webhook route, its signature middl
 shape for a port - a verified inbound event in, a dedupe on the message id, a queued read - but the
 transport around them has to become an SSE consumer keyed on `data.message.id`, and the send path
 becomes `POST /api/messages/text`.
+
+## Resolved: wired against the contract document itself
+
+`apps/backend/docs/consumer-contract.md` (whatsclaw main `4bf2bc3`, blob `49159fc5`) is now in hand
+and the ingest is built against it, with the lines it came from:
+
+- **Headers and signature** - `X-Whatsclaw-Event`, `X-Whatsclaw-Delivery`, `X-Whatsclaw-Timestamp`,
+  `X-Whatsclaw-Signature` = `v1=` + hex HMAC-SHA256 of `"<timestamp>.<raw body>"` keyed with the
+  session's webhook secret (doc §5, `webhook_service.rs:342-350`, `:38`). Verified against the raw
+  bytes and compared in constant time.
+- **Envelope** - `{id, type, created_at, session_id, data}` (doc §5, `webhook_service.rs:52-67`).
+- **Ingest key** - `data.message.id`, whatsclaw's own row id, because a WhatsApp redelivery is
+  deduped on (session, direction, `provider_message_id`) and returns the existing row (doc §6,
+  `message_store.rs:162-177,186-241`). `provider_message_id` is stored beside it because receipts
+  refer to it.
+- **Media** - `data.message.media` and `data.message.media_refused`, stored as the descriptors they
+  are; the bytes need `GET /api/messages/{id}/media` with the session key (doc §5, §7.5).
+- **Answer semantics** - 2xx delivered, 4xx terminal (so a body we cannot parse is a 422 and dies
+  rather than retrying), 5xx retried on the seven-attempt ladder (doc §5).
+- **Session events** - `session.connected` logged; `session.disconnected` carries
+  `{"status","reason"}` with the closed eight codes (doc §5, `crates/domain/src/models.rs:19-46`),
+  classified in `src/actions/session_events.rs`: `connection_lost` and `connect_failed` retryable,
+  `logged_out`, `account_locked`, `temp_banned`, `credentials_expired` and `client_outdated` need a
+  person, `requested` neither, and a `null` reason treated as a drop rather than an account problem.
+- **The stream is not the ingest path** - `GET /api/stream` has no delivery history (doc §6), so it
+  is not used for messages.
+
+Still open from the doc's own list: the sender may be identified by neither number nor JID (§7.3),
+`group_name` is a best-effort cache hit (§7.4), and there is no signed media URL (§7.5). Field names
+inside `data.message` are not enumerated in the doc, so the handler accepts the spellings it knows
+(`group_jid`/`chat_jid`, `sender_number`/`sender_phone`, `text`/`body`/`content`) and records what it
+cannot map rather than dropping the delivery.

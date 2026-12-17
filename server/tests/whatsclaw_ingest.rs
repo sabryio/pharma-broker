@@ -5,27 +5,32 @@ use sha2::Sha256;
 
 const SECRET: &str = "test-secret";
 
+const TIMESTAMP: &str = "1765000000";
+
 fn signature(secret: &str, body: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
-    mac.update(body.as_bytes());
+    mac.update(format!("{TIMESTAMP}.{body}").as_bytes());
 
-    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+    format!("v1={}", hex::encode(mac.finalize().into_bytes()))
 }
 
 fn delivery(id: &str, text: &str) -> String {
     json!({
-        "event": "message",
-        "session": "main",
-        "message": {
+        "id": "delivery-1",
+        "type": "message.received",
+        "created_at": "2026-12-17T11:28:00Z",
+        "session_id": "sess_1",
+        "data": { "message": {
             "id": id,
+            "provider_message_id": "wamid.provider",
             "group_jid": "120363000000000000@g.us",
             "group_name": "صيدليات الجيزة",
             "sender_jid": "201000000000@s.whatsapp.net",
             "sender_phone": "201000000000",
             "sender_name": "د. أحمد",
             "text": text,
-            "timestamp": 1765000000
-        }
+            "created_at": "2026-12-17T11:27:59Z"
+        } }
     })
     .to_string()
 }
@@ -37,6 +42,9 @@ async fn a_signed_delivery_is_stored_and_read_into_a_listing(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-1")
         .body(body)
         .await
         .assert_ok()
@@ -79,6 +87,7 @@ async fn a_delivery_with_a_wrong_signature_is_refused(app: Application) {
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature("not-the-secret", &body))
+        .header("x-whatsclaw-timestamp", TIMESTAMP)
         .body(body)
         .await
         .assert_unauthorized();
@@ -95,6 +104,9 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
     app.post("/webhooks/whatsclaw")
         .header("content-type", "application/json")
         .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-1")
         .body(body)
         .await
         .assert_ok();
