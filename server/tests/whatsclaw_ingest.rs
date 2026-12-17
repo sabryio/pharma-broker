@@ -316,3 +316,71 @@ async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: App
     app.assert_database_has("chats", json!({ "kind": "group", "name": "صيدليات الجيزة" }))
         .await;
 }
+
+#[laravel::test]
+async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Application) {
+    for (id, text) in [
+        ("wamid-offer", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-request", "محتاج اوجمنتين 5 علب"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 1).await;
+
+    app.post("/api/matches/run")
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1);
+
+    // Red if the matcher stops skipping a pair it already wrote: the second run would add the same
+    // pair again and the queue would grow a duplicate on every push.
+    app.post("/api/matches/run")
+        .await
+        .assert_ok()
+        .assert_json_path("added", 0);
+
+    let matches: u64 = laravel::db::table("matches").count().await.unwrap();
+
+    assert_eq!(matches, 1);
+
+    // Red if the list stops carrying the sides: the reviewer would see a score with nothing to judge.
+    app.get("/api/matches")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.offer.medication_name", "اوجمنتين")
+        .assert_json_path("data.0.request.medication_name", "اوجمنتين")
+        .assert_json_path("data.0.score", 100);
+
+    // Red if the status stops being validated or reviewed_at stops coming from the database.
+    app.patch("/api/matches/1")
+        .header("content-type", "application/json")
+        .body(json!({ "status": "nonsense" }).to_string())
+        .await
+        .assert_status(422);
+
+    app.patch("/api/matches/1")
+        .header("content-type", "application/json")
+        .body(json!({ "status": "confirmed", "notes": "متطابق" }).to_string())
+        .await
+        .assert_ok()
+        .assert_json_path("status", "confirmed");
+
+    let reviewed_at: Option<String> = laravel::db::table("matches")
+        .filter(laravel::db::col("id").eq(1))
+        .value("reviewed_at")
+        .await
+        .unwrap();
+
+    assert!(reviewed_at.is_some(), "reviewed_at was not written");
+}

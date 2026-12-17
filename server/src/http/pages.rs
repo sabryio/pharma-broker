@@ -35,9 +35,24 @@ pub fn page_size(requested: u64) -> u64 {
     requested.clamp(1, 100)
 }
 
+/// The number of the last page a list of `total` rows fills at `per_page` rows each. A list with no
+/// rows still has one page, so the page control never offers page zero.
+pub fn last_page(total: u64, per_page: u64) -> u64 {
+    total.div_ceil(per_page).max(1)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::page_size;
+    use super::{last_page, page_size};
+
+    /// Red if the ceiling stops rounding up: the last, partly filled page would be missing.
+    #[test]
+    fn counts_the_page_a_partly_filled_last_row_set_lands_on() {
+        assert_eq!(last_page(0, 20), 1);
+        assert_eq!(last_page(20, 20), 1);
+        assert_eq!(last_page(21, 20), 2);
+        assert_eq!(last_page(41, 20), 3);
+    }
 
     /// Red if the clamp is dropped or widened: a zero would ask the database for a page it cannot
     /// fetch, and an unbounded value would put every row on one response.

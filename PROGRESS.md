@@ -19,6 +19,14 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   write; the reading and the media fetch are queued from a task spawned after the response, so a slow
   reader cannot hold up whatsclaw's fan-out to the other endpoints on the session. The whole test
   suite runs green for the first time - `cargo test` across all targets, not just `--lib`.
+- Slice 1l: the matcher. `GET /api/matches` answers each pairing with both sides in one response,
+  `POST /api/matches/run` pairs every active offer with every active request for the same medication
+  and answers how many it added (a second run adds nothing - the test pins that), `PATCH
+  /api/matches/{match}` records the reviewer's status and note with `reviewed_at` from the database's
+  own clock. One rule, `score()`, says a pair matches; the weights module replaces it rather than
+  sitting beside it. The page-number ceiling moved to `pages::last_page`, so the one expression the
+  messages list also needed lives in one place. All three routes are on the contract and checked
+  against the running server.
 - Slice 0t: the contract client is built on first use, so importing a module no longer needs a
   browser; the send-path hook tests collect again.
 

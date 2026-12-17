@@ -181,6 +181,21 @@ export const MedicationAlias = z.object({
   updated_at: z.string(),
 })
 
+/** A pairing the matcher proposed, with the two sides the reviewer judges it on. */
+export const MatchRow = z.object({
+  id: z.number().int(),
+  offer_id: z.number().int(),
+  request_id: z.number().int(),
+  score: z.number().int(),
+  status: z.enum(['pending', 'confirmed', 'rejected']),
+  reviewed_at: z.string().nullish(),
+  notes: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  offer: Offer.nullish(),
+  request: Request.nullish(),
+})
+
 export const contract = {
   ai: {
     health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
@@ -214,6 +229,25 @@ export const contract = {
       .route({ method: 'GET', path: '/api/groups' })
       .input(PageInput)
       .output(Paginated(Chat)),
+  },
+  matches: {
+    list: oc
+      .route({ method: 'GET', path: '/api/matches' })
+      .input(PageInput)
+      .output(Paginated(MatchRow)),
+    run: oc
+      .route({ method: 'POST', path: '/api/matches/run' })
+      .output(z.object({ added: z.number().int() })),
+    review: oc
+      .route({ method: 'PATCH', path: '/api/matches/{match}' })
+      .input(
+        z.object({
+          match: z.coerce.number().int().positive(),
+          status: z.enum(['pending', 'confirmed', 'rejected']),
+          notes: z.string().optional(),
+        }),
+      )
+      .output(MatchRow),
   },
   messages: {
     list: oc

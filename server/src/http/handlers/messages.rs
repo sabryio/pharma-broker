@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::Whatsclaw;
-use crate::http::pages::{MessageQuery, page_size};
+use crate::http::pages::{MessageQuery, last_page, page_size};
 use crate::jobs::ParseMessage;
 use crate::models::{Message, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
@@ -280,7 +280,7 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
         "total": total,
         "per_page": per_page,
         "current_page": page,
-        "last_page": ((total + per_page - 1) / per_page).max(1),
+        "last_page": last_page(total as u64, per_page as u64),
     })))
 }
 

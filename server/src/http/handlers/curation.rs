@@ -7,9 +7,7 @@ use crate::http::pages::{PageQuery, page_size};
 use crate::models::{MasterMedication, MedicationAlias};
 
 /// The master medications, newest first.
-pub async fn masters(
-    Query(query): Query<PageQuery>,
-) -> laravel::Result<Json<Paginator<MasterMedication>>> {
+pub async fn masters(Query(query): Query<PageQuery>) -> laravel::Result<Json<Paginator<MasterMedication>>> {
     let masters = MasterMedication::query()
         .order_by(MasterMedication::id.desc())
         .paginate(page_size(query.per_page))
@@ -41,9 +39,7 @@ pub struct MasterForm {
     pub form: Option<String>,
 }
 
-pub async fn store_master(
-    Valid(form): Valid<MasterForm>,
-) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store_master(Valid(form): Valid<MasterForm>) -> laravel::Result<Json<serde_json::Value>> {
     let master = create!(MasterMedication {
         name: &form.name,
         form: form.form.clone(),
