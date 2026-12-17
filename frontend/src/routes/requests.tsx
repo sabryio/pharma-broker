@@ -43,9 +43,21 @@ function Requests() {
     () => [
       columnHelper.accessor('medication', {
         header: 'Medication Needed',
-        cell: (info) => (
-          <span className="font-medium text-foreground">{info.getValue()}</span>
-        ),
+        cell: (info) => {
+          // The same request posted in three groups is one request seen in three places.
+          const groups = info.row.original.groups ?? []
+
+          return (
+            <div>
+              <span className="font-medium text-foreground">{info.getValue()}</span>
+              {groups.length > 0 && (
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  seen in {groups.join(' · ')}
+                </span>
+              )}
+            </div>
+          )
+        },
       }),
       columnHelper.display({
         id: 'matches',

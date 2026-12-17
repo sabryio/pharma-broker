@@ -950,6 +950,48 @@ async fn the_matcher_stores_nothing_when_the_model_says_none(app: Application) {
     assert_eq!(matches, 0, "the model said none, so there is no pairing");
 }
 
+/// One post seen in several groups says which groups, from the copies that point back at it.
+///
+/// The post is one row and the copies are messages carrying `reading_message_id`, so the groups are a
+/// fact about the messages rather than a column on the offer. Red if that join is dropped: the shop
+/// sees one offer and cannot tell where it was advertised, which is the question it actually asks.
+#[laravel::test]
+async fn one_offer_says_which_groups_the_post_was_seen_in(app: Application) {
+    let user = signed_in().await;
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
+
+    for (id, peer, group) in [
+        ("wamid-g1", "group-a@g.us", "صيدليات الجيزة"),
+        ("wamid-g2", "group-b@g.us", "صيدليات المهندسين"),
+    ] {
+        let mut body =
+            serde_json::from_str::<serde_json::Value>(&delivery_in(id, "متوفر اوجمنتين 20 علبه سعر 95", peer)).unwrap();
+        body["data"]["message"]["group_name"] = json!(group);
+        let body = body.to_string();
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 2).await;
+    wait_for_count("offers", 1).await;
+
+    let answer = app.get("/api/offers").acting_as(&user).await;
+    answer
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.groups.0", "صيدليات الجيزة")
+        .assert_json_path("data.0.groups.1", "صيدليات المهندسين");
+}
+
 /// One post is one reading, one offer, and the database is what says so.
 ///
 /// The reader's own check is a read, and two workers can both pass it. This case pins the rule

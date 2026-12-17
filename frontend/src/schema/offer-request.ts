@@ -48,6 +48,8 @@ export type Offer = Pick<OfferRow, 'created_at' | 'updated_at' | 'status'> & {
   raw_message_id: string
   participant_id: string
   group_id: string
+  /** Every group the post was seen in, read from the copies that point back at it. */
+  groups?: string[]
   medication: string
   form: string | null
   concentration: string | null
@@ -65,6 +67,8 @@ export type Request = Pick<RequestRow, 'created_at' | 'updated_at' | 'status'> &
   raw_message_id: string
   participant_id: string
   group_id: string
+  /** Every group the post was seen in, read from the copies that point back at it. */
+  groups?: string[]
   medication: string
   form: string | null
   concentration: string | null

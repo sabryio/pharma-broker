@@ -46,9 +46,22 @@ function Offers() {
     () => [
       columnHelper.accessor('medication', {
         header: 'Medication Name',
-        cell: (info) => (
-          <span className="font-medium text-foreground">{info.getValue()}</span>
-        ),
+        cell: (info) => {
+          // Where the post was advertised, under the medicine: the same text arriving from three
+          // groups is one post seen in three places, and "who is offering this" is the question.
+          const groups = info.row.original.groups ?? []
+
+          return (
+            <div>
+              <span className="font-medium text-foreground">{info.getValue()}</span>
+              {groups.length > 0 && (
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  seen in {groups.join(' · ')}
+                </span>
+              )}
+            </div>
+          )
+        },
       }),
       columnHelper.display({
         id: 'matches',

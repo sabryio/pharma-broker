@@ -15,7 +15,7 @@ export async function getOffers(
 
   return {
     success: true,
-    data: page.data.map(toOffer),
+    data: page.data.map((row) => ({ ...toOffer(row), groups: row.groups })),
     error: null,
     meta: { total: page.total, limit, offset },
     unreadable: page.unreadable,
@@ -33,7 +33,7 @@ export async function getRequests(
 
   return {
     success: true,
-    data: page.data.map(toRequest),
+    data: page.data.map((row) => ({ ...toRequest(row), groups: row.groups })),
     error: null,
     meta: { total: page.total, limit, offset },
     unreadable: page.unreadable,

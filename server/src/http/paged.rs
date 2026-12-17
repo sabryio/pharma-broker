@@ -103,3 +103,53 @@ fn last_page(total: i64, per_page: i64) -> i64 {
 
     ((total + per_page - 1) / per_page).max(1)
 }
+
+/// The groups each post was seen in, by post id.
+///
+/// A post is one row, and every copy that arrived in another group is a message pointing back at the
+/// post that owns it (`messages.reading_message_id`). So the groups are not stored on the post - they
+/// are read from the messages that carry it, which is the same fact the reader used to avoid reading
+/// the same text twice. One query for the page, not one per row.
+pub async fn groups_for(table: &str, ids: &[i64]) -> laravel::Result<std::collections::HashMap<i64, Vec<String>>> {
+    use std::collections::HashMap;
+
+    let mut grouped: HashMap<i64, Vec<String>> = HashMap::new();
+
+    if ids.is_empty() {
+        return Ok(grouped);
+    }
+
+    let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
+    let sql = format!(
+        "select p.id as post_id, c.name as group_name \
+         from {table} p \
+         join messages m on m.id = p.message_id or m.reading_message_id = p.message_id \
+         join chats c on c.id = m.chat_id \
+         where p.id in ({placeholders}) and c.name is not null \
+         order by c.name"
+    );
+
+    let rows = laravel::db::transaction(async |tx| {
+        let mut query = tx.query(AssertSqlSafe(sql.clone()));
+
+        for id in ids {
+            query = query.bind(*id);
+        }
+
+        query.select().await
+    })
+    .await?;
+
+    for row in rows {
+        let post_id = row.try_get::<i64>("post_id")?;
+        let name = row.try_get::<String>("group_name")?;
+
+        let seen = grouped.entry(post_id).or_default();
+
+        if !seen.contains(&name) {
+            seen.push(name);
+        }
+    }
+
+    Ok(grouped)
+}

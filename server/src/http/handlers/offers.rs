@@ -42,5 +42,26 @@ pub async fn index(Query(query): Query<ListQuery>) -> laravel::Result<Json<serde
     )
     .await?;
 
-    Ok(Json(serde_json::to_value(page).unwrap_or_default()))
+    // Where this post was advertised, read from the messages that carry it rather than stored on the
+    // post: the same text arriving from three groups is one post seen in three places.
+    let ids: Vec<i64> = page.data.iter().map(|row| row.id).collect();
+    let groups = crate::http::paged::groups_for("offers", &ids).await?;
+
+    let mut answer = serde_json::to_value(page).unwrap_or_default();
+
+    if let Some(rows) = answer.get_mut("data").and_then(|data| data.as_array_mut()) {
+        for (index, row) in rows.iter_mut().enumerate() {
+            let seen = ids
+                .get(index)
+                .and_then(|id| groups.get(id))
+                .cloned()
+                .unwrap_or_default();
+
+            if let Some(object) = row.as_object_mut() {
+                object.insert("groups".to_owned(), serde_json::json!(seen));
+            }
+        }
+    }
+
+    Ok(Json(answer))
 }

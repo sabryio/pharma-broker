@@ -9,6 +9,12 @@ import { z } from 'zod'
  */
 
 /** The envelope every list route answers with: one page of rows and how many rows there are. */
+/**
+ * A listed post also says which groups it was seen in. It is not a column: the copies that arrived in
+ * other groups are messages pointing back at the post, so the server reads the groups from them.
+ */
+export const SeenInGroups = z.object({ groups: z.array(z.string()) })
+
 export const Paginated = <Item extends z.ZodTypeAny>(item: Item) =>
   z.object({
     data: z.array(item),
@@ -417,7 +423,7 @@ export const contract = {
       .meta(openapi({ method: 'GET', path: '/api/offers' }))
       .input(ListInput)
       .output(
-        Paginated(Offer).extend({
+        Paginated(Offer.and(SeenInGroups)).extend({
           // Ids the server could not decode. Empty is normal; a number here means the page says so.
           unreadable: z.array(z.number().int()),
         }),
@@ -452,7 +458,7 @@ export const contract = {
       .meta(openapi({ method: 'GET', path: '/api/requests' }))
       .input(ListInput)
       .output(
-        Paginated(Request).extend({
+        Paginated(Request.and(SeenInGroups)).extend({
           unreadable: z.array(z.number().int()),
         }),
       ),
