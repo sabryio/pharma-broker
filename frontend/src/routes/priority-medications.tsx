@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
+import { DateField } from '@/components/ui/date-field'
 import { useMasters } from '@/hooks/use-curation'
 import {
   useAddPriorityMedication,
@@ -23,7 +24,7 @@ function PriorityMedications() {
   const remove = useRemovePriorityMedication()
 
   const [chosen, setChosen] = useState('')
-  const [since, setSince] = useState('')
+  const [since, setSince] = useState<string | null>(null)
 
   const alreadyPrioritised = new Set((priorities ?? []).map((priority) => priority.master_medication_id))
   const available = (masters ?? []).filter((master) => !alreadyPrioritised.has(master.id))
@@ -34,12 +35,12 @@ function PriorityMedications() {
     }
 
     add.mutate(
-      { masterMedicationId: Number(chosen), activeFrom: since ? new Date(since).toISOString() : undefined },
+      { masterMedicationId: Number(chosen), activeFrom: since ? `${since}T00:00:00Z` : undefined },
       {
         onSuccess: () => {
           toast.success('Medication prioritised')
           setChosen('')
-          setSince('')
+          setSince(null)
         },
         onError: (failure) =>
           toast.error(failure instanceof Error ? failure.message : 'Could not prioritise the medication'),
@@ -78,22 +79,14 @@ function PriorityMedications() {
                 ))}
               </select>
             </label>
-            <label className="w-56">
-              <span className="mb-1 block text-sm text-muted-foreground">
-                Priority since (optional)
-              </span>
-              <input
-                type="date"
+            <div className="w-56">
+              <DateField
+                label="Priority since (optional)"
                 value={since}
-                onChange={(event) => setSince(event.target.value)}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                onChange={setSince}
+                hint="dd/mm/yyyy, or leave it empty"
               />
-              {/* The browser's own date field speaks its locale (mm/dd/yyyy here); this says back
-                  which day it took, so a 03/12 typed as 3 December is caught before it is saved. */}
-              <span className="mt-1 block text-xs text-muted-foreground">
-                {since ? `Read as ${formatDate(new Date(since).toISOString())}` : 'dd/mm/yyyy'}
-              </span>
-            </label>
+            </div>
             <Button onClick={submit} disabled={add.isPending || !chosen}>
               {add.isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
