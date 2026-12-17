@@ -47,7 +47,10 @@ them to be retyped.
 Renaming a master to one of its *own* spellings is allowed: that string still means exactly one
 medication.
 
-**What is not built, and needs a decision before it is:** promoting an alias to be the master's name
-("the shops write it this way, so make that the canonical name") as a one-click action. Rename
-already covers it by typing, so this is a convenience rather than a gap; it would need a rule about
-what happens to the alias row it came from - kept as a spelling, or removed as now redundant.
+**What is not built, but is now decided:** promoting a spelling to be the master's canonical name in
+one click. Rename already covers it by typing, so this is convenience rather than a gap. The rule when
+it is built (Sabry's ruling, 17 December): **remove the alias row when it is identical to the new
+name, and keep it when it differs in any way** - a different form, different spacing, a different
+string. The reason is that the master's own name already resolves, so an identical alias row means
+the same string exists twice with two meanings and the unique-spelling index would be answering two
+different questions at once. Anything not identical is still doing work and stays.
