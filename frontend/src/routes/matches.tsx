@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Play } from 'lucide-react'
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
-import { useMatches, useRunMatcher } from '@/hooks/use-matches'
+import { useMatches } from '@/hooks/use-matches'
 import { formatDateTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
 
@@ -14,45 +13,18 @@ export const Route = createFileRoute('/matches')({
 
 const PER_PAGE = 20
 
-/** What a shop offered: the quantity, and the price when the post named one. */
-function offerLine(quantity: string | null, price: string | null): string {
-  if (!quantity) {
-    return price ? `at ${price}` : 'no quantity or price'
-  }
-
-  return price ? `${quantity} at ${price}` : quantity
+/** What a shop wrote about the medicine: its strength when the post named one. */
+function strength(concentration: string | null | undefined): string {
+  return concentration ? concentration : 'no strength written'
 }
 
-/** What a shop asked for: the quantity, and the most it will pay when the post named one. */
-function requestLine(quantity: string | null, targetPrice: string | null): string {
-  if (!quantity) {
-    return targetPrice ? `up to ${targetPrice}` : 'no quantity or target price'
-  }
-
-  return targetPrice ? `${quantity} up to ${targetPrice}` : quantity
-}
 
 function Matches() {
   const [page, setPage] = useState(1)
   const { data, isLoading, error } = useMatches({ page, perPage: PER_PAGE })
-  const run = useRunMatcher()
 
   const matches = data?.matches ?? []
   const lastPage = data?.lastPage ?? 1
-
-  const onRun = () => {
-    run.mutate(undefined, {
-      onSuccess: (result) => {
-        toast.success(
-          result.added === 0
-            ? 'Nothing new to pair: every active offer and request for the same medication is already matched'
-            : `Paired ${result.added} ${result.added === 1 ? 'pair' : 'pairs'}`,
-        )
-        setPage(1)
-      },
-      onError: (failure) => toast.error(failure instanceof Error ? failure.message : 'The matcher failed'),
-    })
-  }
 
   return (
     <DashboardLayout>
@@ -61,18 +33,10 @@ function Matches() {
           <div>
             <h1 className="text-2xl font-bold text-foreground">Matches</h1>
             <p className="text-muted-foreground">
-              Offers and requests for the same medication, paired by the server
+              Offers and requests the model has paired, with the reason it gave
               {data && data.total > 0 && <span className="ml-2 text-teal">({data.total} total)</span>}
             </p>
           </div>
-          <Button onClick={onRun} disabled={run.isPending}>
-            {run.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="mr-2 h-4 w-4" />
-            )}
-            Run the matcher
-          </Button>
         </div>
 
         <div className="glass-card overflow-hidden rounded-xl">
@@ -117,15 +81,15 @@ function Matches() {
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {match.offer
-                        ? offerLine(match.offer.quantity ?? null, match.offer.price ?? null)
+                        ? strength(match.offer.concentration)
                         : 'the offer is gone'}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {match.request
-                        ? requestLine(match.request.quantity ?? null, match.request.target_price ?? null)
+                        ? strength(match.request.concentration)
                         : 'the request is gone'}
                     </td>
-                    <td className="px-6 py-4 text-sm text-teal">{match.score}</td>
+                    <td className="px-6 py-4 text-sm text-muted-foreground">{match.reason ?? '—'}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">{statusLabel(match.status)}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {formatDateTime(match.created_at)}

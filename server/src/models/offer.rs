@@ -1,5 +1,4 @@
 use laravel::model::model;
-use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -18,10 +17,9 @@ pub struct Offer {
     pub id: i64,
     pub message_id: i64,
     pub medication_name: String,
-    pub quantity: Option<String>,
-    pub price: Option<Decimal>,
-    /// The expiry as the post wrote it, e.g. "4/27".
-    pub expiry: Option<String>,
+    /// The strength the post wrote, e.g. "1جم". Part of what the medicine is, kept beside the name
+    /// so a strength can be asked for on its own instead of being cut out of the name.
+    pub concentration: Option<String>,
     #[default]
     pub status: OfferStatus,
     pub reading_id: Option<i64>,

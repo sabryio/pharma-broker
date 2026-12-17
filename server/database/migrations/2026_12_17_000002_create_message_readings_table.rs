@@ -10,10 +10,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("prompt_version");
             table.text("raw_output").nullable();
             table.string("kind").nullable();
-            table.string("medication_name").nullable();
-            table.string("quantity").nullable();
-            table.decimal("price", 10, 2).nullable();
-            table.string("expiry").nullable();
+            table.string("medication_name");
+            table.string("concentration").nullable().nullable();
             table.small_integer("confidence").nullable();
             table.text("error").nullable();
             table.timestamps();

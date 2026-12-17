@@ -3,7 +3,6 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     ai_health, curation, matches, messages, offers, people, priority_medications, reclassify, requests, session,
-    weights,
 };
 
 /// Which framework build this is, so a deploy can be identified from outside.
@@ -29,7 +28,6 @@ pub fn routes(route: &mut Router) {
         route.post("/messages/bulk/delete", messages::bulk_destroy);
         route.post("/messages/bulk/reparse", messages::bulk_reparse);
         route.get("/matches", matches::index);
-        route.post("/matches/run", matches::run);
         route.patch("/matches/{match}", matches::review);
         // Moving a post to the other side of the market. The body carries nothing: the row is in the
         // path and the actor comes from the session.
@@ -40,8 +38,6 @@ pub fn routes(route: &mut Router) {
         route.patch("/medications/{master_medication}", curation::rename_master);
         route.get("/medications/{master_medication}/aliases", curation::aliases);
         route.post("/medications/aliases", curation::store_alias);
-        route.get("/weights", weights::index);
-        route.patch("/weights/{match_weight}", weights::update);
         route.get("/priority-medications", priority_medications::index);
         route.post("/priority-medications", priority_medications::store);
         route.delete(

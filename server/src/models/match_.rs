@@ -1,4 +1,5 @@
 use laravel::model::model;
+use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -16,8 +17,10 @@ pub struct Match {
     pub id: i64,
     pub offer_id: i64,
     pub request_id: i64,
-    /// 0-100, from the matching engine.
-    pub score: u8,
+    /// Why the two sides belong together, in one sentence a shop can read.
+    pub reason: Option<String>,
+    /// What was agreed after contact, entered on the screen. Not read out of a message.
+    pub agreed_price: Option<Decimal>,
     #[default]
     pub status: MatchStatus,
     pub reviewed_at: Option<Timestamp>,

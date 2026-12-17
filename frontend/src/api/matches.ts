@@ -32,11 +32,6 @@ export async function getMatches(
   }
 }
 
-/** Pair the offers and requests already read. Answers how many pairs it added. */
-export async function runMatcher(): Promise<{ added: number }> {
-  return contract().matches.run()
-}
-
 /** Confirm or reject a pairing, with the reviewer's note when they wrote one. */
 export async function reviewMatch(
   id: number,

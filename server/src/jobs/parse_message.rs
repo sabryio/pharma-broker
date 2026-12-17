@@ -21,11 +21,17 @@ impl ParseMessage {
         // delivery, a sweep picking up a row whose first attempt died half way - must not write a
         // second reading or a second offer: one post is one offer, and a duplicate is a real row in
         // the shop's data that somebody then has to explain.
-        if MessageReading::query()
+        // A reading that failed is not a reading: it is an attempt, and the message is still unread.
+        // Only a reading that actually read something stops the reader from trying again, which is
+        // what makes "reparse the failed ones" mean something.
+        let read_already = MessageReading::query()
             .filter(MessageReading::message_id.eq(message.id))
-            .exists()
+            .get()
             .await?
-        {
+            .iter()
+            .any(|reading| reading.error.is_none());
+
+        if read_already {
             return Ok(());
         }
 
@@ -48,23 +54,43 @@ impl ParseMessage {
             return Ok(());
         }
 
-        let Some(reading) = read_message::read(message.body.as_deref().unwrap_or_default(), &parser).await else {
-            return Ok(());
+        let reading = match read_message::read(message.body.as_deref().unwrap_or_default(), &parser).await {
+            Ok(reading) => reading,
+            Err(error) => {
+                // The model did not answer. The attempt is recorded so the failed list and the
+                // AI-health screen can say what went wrong, and no offer or request is written -
+                // there is no second reader to fill the gap with a guess.
+                create!(MessageReading {
+                    message_id: message.id,
+                    source: crate::models::ReadingSource::Model,
+                    model: Some(parser.model.clone()),
+                    prompt_version: &parser.prompt_version,
+                    // The model's own words, kept even though the reading failed: with no rules left
+                    // in Rust, this string is the only evidence of what it actually answered.
+                    raw_output: error.raw_output.clone(),
+                    kind: None,
+                    medication_name: None,
+                    concentration: None,
+                    confidence: None,
+                    error: Some(error.message),
+                })
+                .await?;
+
+                return Ok(());
+            }
         };
 
         let stored = create!(MessageReading {
             message_id: message.id,
-            source: reading.source,
+            source: crate::models::ReadingSource::Model,
             model: reading.model.clone(),
             prompt_version: &reading.prompt_version,
             raw_output: reading.raw_output.clone(),
             kind: Some(reading.kind),
             medication_name: Some(reading.medication_name.clone()),
-            quantity: reading.quantity.clone(),
-            price: reading.price.clone(),
-            expiry: reading.expiry.clone(),
+            concentration: reading.concentration.clone(),
             confidence: Some(reading.confidence),
-            error: reading.error.clone(),
+            error: None,
         })
         .await?;
 
@@ -74,9 +100,7 @@ impl ParseMessage {
                     message_id: message.id,
                     reading_id: Some(stored.id),
                     medication_name: &reading.medication_name,
-                    quantity: reading.quantity.clone(),
-                    price: reading.price.clone(),
-                    expiry: reading.expiry.clone(),
+                    concentration: reading.concentration.clone(),
                     confidence: reading.confidence,
                 })
                 .await?;
@@ -86,8 +110,7 @@ impl ParseMessage {
                     message_id: message.id,
                     reading_id: Some(stored.id),
                     medication_name: &reading.medication_name,
-                    quantity: reading.quantity.clone(),
-                    target_price: reading.price.clone(),
+                    concentration: reading.concentration.clone(),
                     confidence: reading.confidence,
                 })
                 .await?;

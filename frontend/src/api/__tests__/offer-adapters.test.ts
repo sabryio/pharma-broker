@@ -8,9 +8,7 @@ const offerRow: OfferRow = {
   id: 7,
   message_id: 3,
   medication_name: 'اوجمنتين',
-  quantity: '20 علبه',
-  price: null,
-  expiry: '4/27',
+  concentration: '1جم',
   status: 'active',
   reading_id: 1,
   confidence: 75,
@@ -22,8 +20,6 @@ const requestRow: RequestRow = {
   id: 4,
   message_id: 2,
   medication_name: 'لوسك',
-  quantity: '10 علب',
-  target_price: '150.00',
   status: 'fulfilled',
   reading_id: null,
   confidence: 68,
@@ -67,7 +63,8 @@ describe('status words', () => {
     const request = toRequest(requestRow)
 
     expect(offer.medication).toBe('اوجمنتين')
-    expect(offer.expiry_info).toBe('4/27')
+    // The post no longer carries an expiry, so the adapter reports none rather than a value.
+    expect(offer.expiry_info).toBeNull()
     expect(offer.ai_confidence).toBe(75)
     expect(offer.id).toBe('7')
     expect(request.ai_confidence).toBe(68)

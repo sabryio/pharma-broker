@@ -17,13 +17,8 @@ import { useMatches, useReviewMatch } from '@/hooks/use-matches'
 import { firstIssue } from '@/lib/form'
 import { formatDateTime } from '@/lib/format'
 
-/** A side as one line: the quantity, and the price when the post named one. */
-function sideLine(quantity: string | null, price: string | null, preposition: string): string {
-  if (!quantity) {
-    return price ? `${preposition} ${price}` : 'nothing recorded'
-  }
-
-  return price ? `${quantity} ${preposition} ${price}` : quantity
+function strength(concentration: string | null | undefined): string {
+  return concentration ? concentration : 'no strength written'
 }
 
 export const Route = createFileRoute('/review-queue')({
@@ -118,10 +113,10 @@ function MatchReview({ match }: { match: MatchRow }) {
             {match.offer?.medication_name ?? 'The offer is gone'}
           </p>
           <p className="text-sm text-muted-foreground">
-            {sideLine(match.offer?.quantity ?? null, match.offer?.price ?? null, 'at')} against{' '}
-            {sideLine(match.request?.quantity ?? null, match.request?.target_price ?? null, 'up to')}
+            {strength(match.offer?.concentration)} against{' '}
+            {strength(match.request?.concentration)}
           </p>
-          <p className="text-xs text-muted-foreground">Score {match.score} · paired {formatDateTime(match.created_at)}</p>
+          <p className="text-xs text-muted-foreground">{match.reason ?? 'no reason given'} · paired {formatDateTime(match.created_at)}</p>
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={() => decide('confirmed')} disabled={review.isPending}>

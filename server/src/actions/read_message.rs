@@ -1,62 +1,35 @@
-use laravel::numeric::Decimal;
-
-use crate::actions::parse;
 use crate::config::AiParser;
-use crate::models::{ReadingKind, ReadingSource};
+use crate::models::ReadingKind;
 use crate::services::pharma_parser;
 
-/// One reading of one message, by whichever reader answered.
+/// One reading of one message, as the model gave it.
 #[derive(Debug, Clone)]
 pub struct Reading {
     pub kind: ReadingKind,
     pub medication_name: String,
-    pub quantity: Option<String>,
-    pub price: Option<Decimal>,
-    pub expiry: Option<String>,
+    pub concentration: Option<String>,
     pub confidence: u8,
-    pub source: ReadingSource,
     pub model: Option<String>,
     pub prompt_version: String,
     pub raw_output: Option<String>,
-    pub error: Option<String>,
 }
 
-/// Reads a message with the model when one is configured, and with the deterministic reader
-/// otherwise or when the model fails. `None` only when neither found an offer or a request.
-pub async fn read(text: &str, config: &AiParser) -> Option<Reading> {
-    match pharma_parser::read(text, config).await {
-        Ok(reading) => Some(Reading {
-            kind: reading.kind,
-            medication_name: reading.medication_name,
-            quantity: reading.quantity,
-            price: reading.price,
-            expiry: reading.expiry,
-            confidence: reading.confidence,
-            source: ReadingSource::Model,
-            model: Some(config.model.clone()),
-            prompt_version: config.prompt_version.clone(),
-            raw_output: Some(reading.raw_output),
-            error: None,
-        }),
-        Err(error) => fallback(text, config, error),
-    }
-}
+/// Reads a message with the model.
+///
+/// There is no second reader. The rules that used to pull a name, a strength and a price out of the
+/// text are gone, so a message the model cannot read is a failure and is recorded as one - nothing
+/// downstream is handed a guess dressed as a reading.
+pub async fn read(text: &str, config: &AiParser) -> Result<Reading, pharma_parser::ReadError> {
+    let reading = pharma_parser::read(text, config).await?;
 
-fn fallback(text: &str, config: &AiParser, error: String) -> Option<Reading> {
-    let parsed = parse::parse(text)?;
-
-    Some(Reading {
-        kind: parsed.kind,
-        medication_name: parsed.medication_name,
-        quantity: parsed.quantity,
-        price: parsed.price,
-        expiry: None,
-        confidence: parsed.confidence,
-        source: ReadingSource::Fallback,
-        model: None,
+    Ok(Reading {
+        kind: reading.kind,
+        medication_name: reading.medication_name,
+        concentration: reading.concentration,
+        confidence: reading.confidence,
+        model: Some(config.model.clone()),
         prompt_version: config.prompt_version.clone(),
-        raw_output: None,
-        error: Some(error),
+        raw_output: Some(reading.raw_output),
     })
 }
 
@@ -73,18 +46,15 @@ mod tests {
         }
     }
 
+    /// Red if a fallback comes back: with no model configured this must be a failure that says why,
+    /// not a reading invented from the words.
     #[tokio::test]
-    async fn falls_back_to_the_deterministic_reader_and_says_why() {
-        let reading = read("متوفر اوجمنتين 20 علبه سعر 95", &unconfigured()).await.unwrap();
+    async fn a_message_with_no_reader_is_a_failure_and_not_a_guess() {
+        let error = read("متوفر اوجمنتين 20 علبه سعر 95", &unconfigured())
+            .await
+            .expect_err("no model, no reading");
 
-        assert_eq!(reading.source, ReadingSource::Fallback);
-        assert_eq!(reading.kind, ReadingKind::Offer);
-        assert_eq!(reading.quantity.as_deref(), Some("20 علبه"));
-        assert_eq!(reading.error.as_deref(), Some("AI_BASE_URL is not set"));
-    }
-
-    #[tokio::test]
-    async fn returns_nothing_for_a_post_that_is_neither_an_offer_nor_a_request() {
-        assert!(read("ازيك يا دكتور", &unconfigured()).await.is_none());
+        assert_eq!(error.message, "AI_BASE_URL is not set");
+        assert!(error.raw_output.is_none(), "nothing came back, so nothing is kept");
     }
 }

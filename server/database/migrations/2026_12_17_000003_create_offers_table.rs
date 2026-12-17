@@ -6,9 +6,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.id();
             table.foreign_id("message_id").constrained().cascade_on_delete();
             table.string("medication_name");
-            table.string("quantity").nullable();
-            table.decimal("price", 10, 2).nullable();
-            table.string("expiry").nullable();
+            table.string("concentration").nullable();
             table.string("status").default("active");
             table.small_integer("confidence");
             table.foreign_id("reading_id").nullable().references("message_readings").null_on_delete();

@@ -18,17 +18,17 @@ async fn the_api_reports_laravels_version(app: Application) {
 }
 
 #[laravel::test]
-async fn ai_health_names_the_absence_of_a_model(app: Application) {
+async fn ai_health_names_the_model_the_server_is_configured_with(app: Application) {
     let user = signed_in().await;
-    // The point of this screen: with no model configured the list can still read every message and
-    // extract nothing, so "0 errors" is not health. Red if the state stops saying no_model when
-    // AI_BASE_URL is unset, which is how the test environment runs.
+    // The harness always configures a model now, because the reader has no rules behind it to fall
+    // back on. The `no_model` state still exists in the handler for a server started without one, but
+    // it is no longer reachable from here - a gap worth knowing rather than papering over.
     app.get("/api/ai/health")
         .acting_as(&user)
         .await
         .assert_ok()
-        .assert_json_path("state", "no_model")
-        .assert_json_path("configured", false);
+        .assert_json_path("configured", true)
+        .assert_json_path("model", "test-model");
 }
 
 #[laravel::test]
@@ -213,37 +213,6 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
         .await
         .assert_ok()
         .assert_json_count_at("data", 1);
-}
-
-#[laravel::test]
-async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: Application) {
-    let user = signed_in().await;
-    // The route's parameter is named for the model, which is the trap this catches: as {weight} the
-    // framework answers "the route has no match_weight parameter" instead of updating anything.
-    let weights = app.get("/api/weights").acting_as(&user).await.assert_ok().json();
-    let first = weights["data"][0]["id"].as_i64().unwrap();
-
-    app.patch(format!("/api/weights/{first}"))
-        .header("content-type", "application/json")
-        .body(json!({ "weight": 55 }).to_string())
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("weight", 55);
-
-    // Red if the range check goes: a score could then be worth more than 100 or less than nothing.
-    app.patch(format!("/api/weights/{first}"))
-        .header("content-type", "application/json")
-        .body(json!({ "weight": 140 }).to_string())
-        .acting_as(&user)
-        .await
-        .assert_status(422);
-
-    app.get("/api/weights")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("data.0.weight", 55);
 }
 
 #[laravel::test]
@@ -565,31 +534,6 @@ async fn every_stored_moment_carries_its_zone(app: Application) {
             "priority_medications.{column} carries no zone: {stored}"
         );
     }
-
-    // weights: the update writes updated_at
-    let weight = app.get("/api/weights").acting_as(&user).await.assert_ok().json()["data"][0]["id"]
-        .as_i64()
-        .unwrap();
-
-    app.patch(format!("/api/weights/{weight}").as_str())
-        .header("content-type", "application/json")
-        .body(json!({ "weight": 70 }).to_string())
-        .acting_as(&user)
-        .await
-        .assert_ok();
-
-    let weighed_at: Option<String> = laravel::db::table("match_weights")
-        .filter(laravel::db::col("id").eq(weight))
-        .value("updated_at")
-        .await
-        .unwrap();
-
-    let weighed_at = weighed_at.expect("updated_at");
-
-    assert!(
-        carries_a_zone(&weighed_at),
-        "match_weights.updated_at carries no zone: {weighed_at}"
-    );
 }
 /// The dashboard's counts come from the tables the lists read.
 ///

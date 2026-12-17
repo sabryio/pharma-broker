@@ -11,6 +11,11 @@ pub fn configure() -> ApplicationBuilder {
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_envs([
             ("APP_ENV", "testing"),
+            // The model is the only reader now. A test that wants a reading installs a fake answer
+            // for the post it delivers; a test that does not care about readings lets the call fail,
+            // which is the same thing a shop sees when the model is unreachable.
+            ("AI_BASE_URL", "https://ai.test/v1"),
+            ("AI_MODEL", "test-model"),
             ("APP_DEBUG", "true"),
             ("BCRYPT_ROUNDS", "4"),
             ("BROADCAST_CONNECTION", "discard"),

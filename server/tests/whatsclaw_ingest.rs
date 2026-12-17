@@ -29,6 +29,35 @@ fn timestamp_now() -> String {
     ((seconds / 30) * 30).to_string()
 }
 
+/// What the model reads in a post, installed for as long as the guard lives.
+///
+/// The reader has no rules behind it any more, so a test that wants an offer has to say what the
+/// model said about that post: the fake answers by looking for a word from the post in the text it
+/// was given, and a post no entry names gets an empty object, which the reader refuses.
+fn model_reads(replies: &[(&str, serde_json::Value)]) -> laravel::http::client::HttpFake {
+    let table: Vec<(String, String)> = replies
+        .iter()
+        .map(|(needle, reply)| {
+            let body = json!({ "choices": [{ "message": { "content": reply.to_string() } }] }).to_string();
+
+            ((*needle).to_owned(), body)
+        })
+        .collect();
+
+    laravel::http::client::fake().with("*chat/completions*", move |request: &laravel::http::client::Request| {
+        let post = request.data()["messages"][1]["content"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+
+        table
+            .iter()
+            .find(|(needle, _)| post.contains(needle.as_str()))
+            .map(|(_, body)| body.clone())
+            .unwrap_or_else(|| json!({ "choices": [{ "message": { "content": "{}" } }] }).to_string())
+    })
+}
+
 fn signature(secret: &str, body: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).unwrap();
     mac.update(format!("{}.{body}", timestamp_now()).as_bytes());
@@ -167,6 +196,10 @@ async fn wait_for_count(table: &str, expected: u64) {
 
 #[laravel::test]
 async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     let user = signed_in().await;
     let body = delivery("wamid-1", "متوفر اوجمنتين 20 علبه سعر 95");
 
@@ -185,8 +218,11 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
     app.assert_database_has("messages", json!({ "external_id": "wamid-1" }))
         .await;
     wait_for_count("offers", 1).await;
-    app.assert_database_has("offers", json!({ "quantity": "20 علبه" }))
-        .await;
+    app.assert_database_has(
+        "offers",
+        json!({ "medication_name": "اوجمنتين", "concentration": "1جم" }),
+    )
+    .await;
 
     // The list says the message has been read, computed from the reading rather than stored.
     // Red if the flag stops being derived: it would come back false for a message with a reading.
@@ -205,6 +241,10 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
 
 #[laravel::test]
 async fn a_repeated_delivery_is_stored_once(app: Application) {
+    let _model = model_reads(&[(
+        "محتاج",
+        json!({ "kind": "request", "medication_name": "كونجستال", "confidence": 88 }),
+    )]);
     let body = delivery("wamid-2", "محتاج كونجستال 20 قرص");
     let signature = signature(SECRET, &body);
 
@@ -294,6 +334,10 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
 
 #[laravel::test]
 async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     let user = signed_in().await;
     let body = delivery("wamid-9", "متوفر اوجمنتين 20 علبه سعر 95");
 
@@ -375,6 +419,16 @@ async fn the_list_narrows_to_what_was_searched_for(app: Application) {
 
 #[laravel::test]
 async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
+    let _model = model_reads(&[
+        (
+            "متوفر",
+            json!({ "kind": "offer", "medication_name": "اوجمنتين", "confidence": 90 }),
+        ),
+        (
+            "محتاج",
+            json!({ "kind": "request", "medication_name": "كونجستال", "confidence": 88 }),
+        ),
+    ]);
     let user = signed_in().await;
     for (id, text) in [
         ("wamid-30", "متوفر اوجمنتين 20 علبه"),
@@ -463,237 +517,6 @@ async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: App
         .await;
 }
 
-#[laravel::test]
-async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Application) {
-    let user = signed_in().await;
-    for (id, text) in [
-        ("wamid-offer", "متوفر اوجمنتين 20 علبه سعر 95"),
-        ("wamid-request", "محتاج اوجمنتين 5 علب"),
-    ] {
-        let body = delivery(id, text);
-
-        app.post("/webhooks/whatsclaw")
-            .header("content-type", "application/json")
-            .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", timestamp_now())
-            .body(body)
-            .await
-            .assert_status(202);
-    }
-
-    wait_for_count("offers", 1).await;
-    wait_for_count("requests", 1).await;
-
-    app.post("/api/matches/run")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("added", 1);
-
-    // Red if the matcher stops skipping a pair it already wrote: the second run would add the same
-    // pair again and the queue would grow a duplicate on every push.
-    app.post("/api/matches/run")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("added", 0);
-
-    let matches: u64 = laravel::db::table("matches").count().await.unwrap();
-
-    assert_eq!(matches, 1);
-
-    // Red if the list stops carrying the sides: the reviewer would see a score with nothing to judge.
-    app.get("/api/matches")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_count_at("data", 1)
-        .assert_json_path("data.0.offer.medication_name", "اوجمنتين")
-        .assert_json_path("data.0.request.medication_name", "اوجمنتين")
-        // 80 is the stored weight for the same medication; the price factor adds nothing here
-        // because the request named no target price.
-        .assert_json_path("data.0.score", 80);
-
-    // Red if the status stops being validated or reviewed_at stops coming from the database.
-    app.patch("/api/matches/1")
-        .acting_as(&user)
-        .header("content-type", "application/json")
-        .body(json!({ "status": "nonsense" }).to_string())
-        .await
-        .assert_status(422);
-
-    app.patch("/api/matches/1")
-        .acting_as(&user)
-        .header("content-type", "application/json")
-        .body(json!({ "status": "confirmed", "notes": "متطابق" }).to_string())
-        .await
-        .assert_ok()
-        .assert_json_path("status", "confirmed");
-
-    // Red if the status filter stops being applied: the confirmed match would still be in the queue
-    // the reviewer is working through.
-    app.get("/api/matches?status=pending")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_count_at("data", 0);
-
-    app.get("/api/matches?status=confirmed")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_count_at("data", 1);
-
-    // Red if the reviewed time goes back to `current_timestamp`: a zone-less text is read as local
-    // time by the browser, so a decision made at 18:38 in Cairo would show as 16:38.
-    let reviewed_at_text: String = laravel::db::table("matches")
-        .filter(laravel::db::col("id").eq(1))
-        .value("reviewed_at")
-        .await
-        .unwrap()
-        .expect("reviewed_at");
-
-    assert!(
-        reviewed_at_text.ends_with('Z') || reviewed_at_text.contains("+00:00"),
-        "reviewed_at carries no zone: {reviewed_at_text}"
-    );
-
-    let reviewed_at: Option<String> = laravel::db::table("matches")
-        .filter(laravel::db::col("id").eq(1))
-        .value("reviewed_at")
-        .await
-        .unwrap();
-
-    assert!(reviewed_at.is_some(), "reviewed_at was not written");
-
-    // Red if a decision stops being recorded with the person behind it: the audit trail would show
-    // the confirmation and not who made it, which is the one thing supervision exists to prevent.
-    // The 422 above must leave no row: one decision, one event.
-    app.get("/api/audit-events")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_count_at("data", 1)
-        .assert_json_path("data.0.action", "match.confirmed")
-        .assert_json_path("data.0.subject_type", "match")
-        .assert_json_path("data.0.subject_id", 1)
-        .assert_json_path("data.0.detail", "متطابق")
-        // The name is joined, not looked up per row: a feed that shows ids is a feed nobody reads.
-        // It is the signed-in person's own name, read from the factory rather than assumed.
-        .assert_json_path("data.0.actor_name", json!(user.name));
-
-    // Same property for the audit row: the moment it records has to carry its zone, or the feed
-    // shows every decision two hours early in Cairo.
-    let written_at: String = laravel::db::table("audit_events")
-        .value("created_at")
-        .await
-        .unwrap()
-        .expect("created_at");
-
-    assert!(
-        written_at.ends_with('Z') || written_at.contains("+00:00"),
-        "the audit row carries no zone: {written_at}"
-    );
-}
-
-#[laravel::test]
-async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: Application) {
-    let user = signed_in().await;
-    // The shop curates one medication and one spelling of it: posts write "اوجمنتين 1جم", the master
-    // is "اوجمنتين".
-    let master = app
-        .post("/api/medications")
-        .acting_as(&user)
-        .header("content-type", "application/json")
-        .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
-        .await
-        .assert_ok()
-        .json()["id"]
-        .as_i64()
-        .unwrap();
-
-    app.post("/api/medications/aliases")
-        .acting_as(&user)
-        .header("content-type", "application/json")
-        .body(json!({ "alias": "اوجمنتين 1جم", "master_medication_id": master }).to_string())
-        .await
-        .assert_ok();
-
-    for (id, text) in [
-        ("wamid-offer-alias", "متوفر اوجمنتين 1جم 20 علبه سعر 95"),
-        ("wamid-request-master", "محتاج اوجمنتين 5 علب سعر 100"),
-    ] {
-        let body = delivery(id, text);
-
-        app.post("/webhooks/whatsclaw")
-            .header("content-type", "application/json")
-            .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", timestamp_now())
-            .body(body)
-            .await
-            .assert_status(202);
-    }
-
-    wait_for_count("offers", 1).await;
-    wait_for_count("requests", 1).await;
-
-    // Red if the matcher goes back to comparing names as strings: the two sides are written
-    // differently, so nothing would pair. This is the case that makes the curation work count.
-    app.post("/api/matches/run")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("added", 1);
-
-    // 80 for the same medication plus 20 because the offer asks 95 for a request that will pay 100.
-    app.get("/api/matches")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("data.0.score", 100)
-        .assert_json_path("data.0.notes", "same medication, through its curated spellings");
-}
-
-#[laravel::test]
-async fn two_different_curated_medications_never_pair(app: Application) {
-    let user = signed_in().await;
-    for name in ["اوجمنتين", "لوسك"] {
-        app.post("/api/medications")
-            .acting_as(&user)
-            .header("content-type", "application/json")
-            .body(json!({ "name": name }).to_string())
-            .await
-            .assert_ok();
-    }
-
-    for (id, text) in [
-        ("wamid-offer-a", "متوفر اوجمنتين 20 علبه سعر 95"),
-        ("wamid-request-b", "محتاج لوسك 5 علب سعر 100"),
-    ] {
-        let body = delivery(id, text);
-
-        app.post("/webhooks/whatsclaw")
-            .header("content-type", "application/json")
-            .header("x-whatsclaw-signature", signature(SECRET, &body))
-            .header("x-whatsclaw-timestamp", timestamp_now())
-            .body(body)
-            .await
-            .assert_status(202);
-    }
-
-    wait_for_count("offers", 1).await;
-    wait_for_count("requests", 1).await;
-
-    // Red if resolution ever collapses two curated medications into one.
-    app.post("/api/matches/run")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_json_path("added", 0);
-}
-
-/// Put a delivery in the inbox without going through the route, so a test can stand where a process
-/// death leaves a row: stored and never worked on, or claimed by a worker that never came back.
 async fn enqueue_inbox(delivery_id: &str, body: &str, state: &str, claimed_at: Option<i64>) {
     use laravel::db::AssertSqlSafe;
 
@@ -720,6 +543,7 @@ async fn enqueue_inbox(delivery_id: &str, body: &str, state: &str, claimed_at: O
     .await
     .unwrap();
 }
+
 
 #[laravel::test]
 async fn a_delivery_older_than_the_window_is_refused(app: Application) {
@@ -794,6 +618,10 @@ async fn a_claimed_delivery_is_not_taken_while_the_claim_is_live(app: Applicatio
 
 #[laravel::test]
 async fn the_same_post_in_two_groups_is_one_offer(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     // The shop posts the same text in two groups. Two messages, because each really was posted in
     // that group - and one offer, because it is one offer. Red if the fingerprint stops being
     // consulted: the second copy would be read again and the shop would see the offer twice.
@@ -851,6 +679,10 @@ async fn the_same_post_in_two_groups_is_one_offer(app: Application) {
 
 #[laravel::test]
 async fn two_shops_posting_the_same_text_are_two_offers(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     // Two different people offering the same medicine at the same price are two real offers. Red if
     // the sender leaves the fingerprint: they would collapse into one and a shop would lose its post.
     for (id, sender) in [("wamid-42", "201000000001"), ("wamid-43", "201000000002")] {
@@ -874,6 +706,10 @@ async fn two_shops_posting_the_same_text_are_two_offers(app: Application) {
 
 #[laravel::test]
 async fn the_same_shop_posting_a_new_price_is_a_new_post(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     // Same sender, same words, a different price: a new post, not a copy. Red if the figures leave the
     // fingerprint - the shop's second offer at the new price would vanish into the first.
     for (id, price) in [("wamid-44", "95"), ("wamid-45", "90")] {
@@ -897,6 +733,10 @@ async fn the_same_shop_posting_a_new_price_is_a_new_post(app: Application) {
 
 #[laravel::test]
 async fn reading_the_same_message_twice_does_not_double_the_offer(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     let body = delivery("wamid-46", "متوفر اوجمنتين 20 علبه سعر 95");
 
     app.post("/webhooks/whatsclaw")
@@ -924,6 +764,10 @@ async fn reading_the_same_message_twice_does_not_double_the_offer(app: Applicati
 
 #[laravel::test]
 async fn the_copy_points_backwards_at_the_post_that_owns_it(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     // A seller cross-posts to three groups within seconds, so the copies can be in flight together
     // and a lookup followed by an insert is not atomic. What keeps that safe is the rule this case
     // pins: a copy only ever points at an earlier message. Without it the two copies of one post can
@@ -989,6 +833,16 @@ async fn the_copy_points_backwards_at_the_post_that_owns_it(app: Application) {
 
 #[laravel::test]
 async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
+    let _model = model_reads(&[
+        (
+            "متوفر",
+            json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+        ),
+        (
+            "محتاج",
+            json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+        ),
+    ]);
     let user = signed_in().await;
 
     // A pairing, made the way the app makes one.
@@ -1016,8 +870,8 @@ async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
         use laravel::db::AssertSqlSafe;
 
         tx.query(AssertSqlSafe(
-            "insert into matches (offer_id, request_id, score, status, created_at, updated_at) \
-             select (select min(id) from offers), (select min(id) from requests), 100, 'pending', \
+            "insert into matches (offer_id, request_id, reason, status, created_at, updated_at) \
+             select (select min(id) from offers), (select min(id) from requests), 'نفس الدوا', 'pending', \
              '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z'"
                 .to_owned(),
         ))
@@ -1062,6 +916,20 @@ async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
 #[laravel::test]
 async fn the_offers_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
     let user = signed_in().await;
+    let _model = model_reads(&[
+        (
+            "اوجمنتين",
+            json!({ "kind": "offer", "medication_name": "اوجمنتين", "confidence": 90 }),
+        ),
+        (
+            "لوسك",
+            json!({ "kind": "offer", "medication_name": "لوسك", "confidence": 88 }),
+        ),
+        (
+            "كونجستال",
+            json!({ "kind": "offer", "medication_name": "كونجستال", "confidence": 86 }),
+        ),
+    ]);
 
     for (id, text) in [
         ("wamid-70", "متوفر اوجمنتين 20 علبه سعر 95"),
@@ -1121,6 +989,16 @@ async fn the_offers_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(
 
 #[laravel::test]
 async fn reclassifying_an_offer_moves_it_and_records_what_it_cost(app: Application) {
+    let _model = model_reads(&[
+        (
+            "متوفر",
+            json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+        ),
+        (
+            "محتاج",
+            json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+        ),
+    ]);
     let user = signed_in().await;
 
     for (id, text) in [
@@ -1146,8 +1024,8 @@ async fn reclassifying_an_offer_moves_it_and_records_what_it_cost(app: Applicati
         use laravel::db::AssertSqlSafe;
 
         tx.query(AssertSqlSafe(
-            "insert into matches (offer_id, request_id, score, status, created_at, updated_at) \
-             select (select min(id) from offers), (select min(id) from requests), 100, 'pending', \
+            "insert into matches (offer_id, request_id, reason, status, created_at, updated_at) \
+             select (select min(id) from offers), (select min(id) from requests), 'نفس الدوا', 'pending', \
              '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z'"
                 .to_owned(),
         ))
@@ -1228,6 +1106,10 @@ async fn reclassifying_an_offer_moves_it_and_records_what_it_cost(app: Applicati
 
 #[laravel::test]
 async fn a_copy_that_raced_its_owner_steps_aside_when_the_reader_runs(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
     // The simultaneous case: two deliveries land together, and on a database whose ids come from a
     // sequence the earlier row is not visible to the later one's lookup until it commits, so both
     // can decide they are the owner. By the time the reader runs, both are committed - so the reader

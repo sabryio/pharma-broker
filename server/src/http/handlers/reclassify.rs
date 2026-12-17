@@ -31,9 +31,6 @@ pub async fn offer_to_request(user: Authenticated<User>, offer: Offer) -> larave
     let moved_into = create!(Request {
         message_id: offer.message_id,
         medication_name: &offer.medication_name,
-        quantity: offer.quantity.clone(),
-        // The price was what the shop asked for it; as a request it becomes what they will pay.
-        target_price: offer.price.clone(),
         status: RequestStatus::Active,
         reading_id: offer.reading_id,
         confidence: offer.confidence,
@@ -66,9 +63,6 @@ pub async fn request_to_offer(user: Authenticated<User>, request: Request) -> la
     let moved_into = create!(Offer {
         message_id: request.message_id,
         medication_name: &request.medication_name,
-        quantity: request.quantity.clone(),
-        price: request.target_price.clone(),
-        expiry: None,
         status: OfferStatus::Active,
         reading_id: request.reading_id,
         confidence: request.confidence,

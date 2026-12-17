@@ -1,5 +1,4 @@
 use laravel::model::model;
-use laravel::numeric::Decimal;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -30,9 +29,7 @@ pub struct MessageReading {
     pub raw_output: Option<String>,
     pub kind: Option<ReadingKind>,
     pub medication_name: Option<String>,
-    pub quantity: Option<String>,
-    pub price: Option<Decimal>,
-    pub expiry: Option<String>,
+    pub concentration: Option<String>,
     pub confidence: Option<u8>,
     /// Why the model did not answer, when it did not.
     pub error: Option<String>,
