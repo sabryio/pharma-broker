@@ -23,6 +23,7 @@ pub struct Request {
     pub target_price: Option<Decimal>,
     #[default]
     pub status: RequestStatus,
+    pub reading_id: Option<i64>,
     pub confidence: u8,
     pub group_jid: String,
     pub sender_phone: Option<String>,
