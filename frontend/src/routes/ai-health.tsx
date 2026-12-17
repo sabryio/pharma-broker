@@ -5,6 +5,7 @@ import { useAiHealth } from '@/hooks/use-ai-health'
 import { cn } from '@/lib/utils'
 import type { AiHealth } from '@/api/ai-health'
 import { formatDateTime } from '@/lib/format'
+import { readingSourceLabel } from '@/lib/status'
 
 export const Route = createFileRoute('/ai-health')({
   component: AiHealthDashboard,
@@ -97,7 +98,7 @@ function AiHealthDashboard() {
                       {data.last_success.medication_name}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {data.last_success.source} · {formatDateTime(data.last_success.created_at)}
+                      {readingSourceLabel(data.last_success.source)} · {formatDateTime(data.last_success.created_at)}
                     </p>
                   </>
                 ) : (

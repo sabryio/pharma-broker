@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { CheckCircle, XCircle, Clock, SkipForward, Loader2 } from 'lucide-react'
 import type { PipelineRecording, PipelineStep } from './pipeline-types'
 import { STAGE_COLORS, STATUS_COLORS } from './pipeline-types'
+import { statusLabel } from '@/lib/status'
 
 interface PipelineTimelineProps {
   recording: PipelineRecording
@@ -79,7 +80,7 @@ function StepNode({
                 step.status === 'running' && 'animate-spin',
               )}
             />
-            {step.status}
+            {statusLabel(step.status)}
           </div>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">

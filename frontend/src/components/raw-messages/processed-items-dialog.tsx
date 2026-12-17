@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator'
 import { Package, ShoppingCart, Loader2 } from 'lucide-react'
 import type { RawMessage } from './types'
 import type { ProcessedItemsResponse } from '@/schema/raw-message'
+import { statusLabel } from '@/lib/status'
 
 interface ProcessedItemsDialogProps {
   message: RawMessage | null
@@ -111,7 +112,7 @@ export function ProcessedItemsDialog({
                             variant="secondary"
                             className="text-[10px] shrink-0"
                           >
-                            {item.status}
+                            {statusLabel(item.status)}
                           </Badge>
                         </div>
                         <p className="text-[10px] text-muted-foreground mt-1">
@@ -157,7 +158,7 @@ export function ProcessedItemsDialog({
                             variant="secondary"
                             className="text-[10px] shrink-0"
                           >
-                            {item.status}
+                            {statusLabel(item.status)}
                           </Badge>
                         </div>
                         <p className="text-[10px] text-muted-foreground mt-1">

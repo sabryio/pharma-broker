@@ -3,6 +3,7 @@ import { AlertCircle, Loader2, MessageCircle, Users } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useGroups } from '@/hooks/use-groups'
 import { formatDateTime } from '@/lib/format'
+import { groupKindLabel } from '@/lib/status'
 
 export const Route = createFileRoute('/groups')({
   component: Groups,
@@ -77,7 +78,7 @@ function Groups() {
                         ) : (
                           <MessageCircle className="h-4 w-4 text-amber" />
                         )}
-                        {group.kind}
+                        {groupKindLabel(group.kind)}
                       </span>
                     </td>
                     <td className="px-6 py-4 font-mono text-xs text-muted-foreground">

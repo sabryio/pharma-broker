@@ -6,6 +6,7 @@ import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
 import { useMatches, useRunMatcher } from '@/hooks/use-matches'
 import { formatDateTime } from '@/lib/format'
+import { statusLabel } from '@/lib/status'
 
 export const Route = createFileRoute('/matches')({
   component: Matches,
@@ -125,7 +126,7 @@ function Matches() {
                         : 'the request is gone'}
                     </td>
                     <td className="px-6 py-4 text-sm text-teal">{match.score}</td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">{match.status}</td>
+                    <td className="px-6 py-4 text-sm text-muted-foreground">{statusLabel(match.status)}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {formatDateTime(match.created_at)}
                     </td>

@@ -51,3 +51,40 @@ export function statusLabel(status: string): string {
 
   return status.charAt(0).toUpperCase() + status.slice(1)
 }
+
+/**
+ * The word for a chat's kind. `group` is a group chat and `direct` is one person, which is what a
+ * pharmacist calls them; the code words are not shown.
+ */
+export function groupKindLabel(kind: string): string {
+  if (kind === 'group') {
+    return 'Group chat'
+  }
+
+  if (kind === 'direct') {
+    return 'Direct message'
+  }
+
+  return statusLabel(kind)
+}
+
+/**
+ * The word for how a message was read: by the model, or by the fallback that runs without one. The
+ * difference matters on the AI health screen, which is where this is shown.
+ */
+export function readingSourceLabel(source: string | null | undefined): string {
+  if (!source) {
+    // No reading has happened, so there is no source to name - and "—" says that rather than a blank.
+    return '—'
+  }
+
+  if (source === 'model') {
+    return 'Model'
+  }
+
+  if (source === 'fallback') {
+    return 'Fallback'
+  }
+
+  return statusLabel(source)
+}
