@@ -67,8 +67,11 @@ fn fold_words(text: &str) -> String {
     folded.trim().to_owned()
 }
 
-/// The figures in the text, sorted, so the order they appear in does not matter but every one of them
-/// does: quantity, price, strength, expiry and discount are all in here without a reading.
+/// The figures in the text, in the order they were written.
+///
+/// Not sorted, deliberately: sorting would let "5 at 450" and "450 at 5" key the same, and those are a
+/// quantity and a price swapped. A miss costs one model call; a wrong match puts a wrong price on a
+/// card a shop acts on, so the key is conservative about order too.
 fn figures(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -85,7 +88,6 @@ fn figures(text: &str) -> Vec<String> {
         found.push(current);
     }
 
-    found.sort();
     found
 }
 
@@ -139,6 +141,13 @@ mod tests {
             of(SENDER, "متوفر اوجمنتين 20 علبه سعر 95"),
             of(SENDER, "متوفر اوجمنتين 25 علبه سعر 95")
         );
+    }
+
+    #[test]
+    fn swapped_figures_are_not_the_same_post() {
+        // A quantity and a price the other way round. Sorted, these would key the same and a shop
+        // would see a wrong price; a miss here costs one model call, which is the cheaper mistake.
+        assert_ne!(of(SENDER, "متوفر 5 علب بسعر 450"), of(SENDER, "متوفر 450 علبه بسعر 5"));
     }
 
     #[test]
