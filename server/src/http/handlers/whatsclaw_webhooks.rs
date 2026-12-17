@@ -147,11 +147,27 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
     })
     .await?;
 
-    ParseMessage { message_id: stored.id }.dispatch().await?;
+    // The answer must not wait for the reading or the media: whatsclaw fans one message out to
+    // several endpoints on a session, and a slow 2xx from this one holds up every other endpoint.
+    // The row is stored, so the work can be queued after the response.
+    let message_id = stored.id;
+    let has_media = stored.media_mime.is_some() || stored.media_size_bytes.is_some();
 
-    if stored.media_mime.is_some() || stored.media_size_bytes.is_some() {
-        FetchMedia { message_id: stored.id }.dispatch().await?;
-    }
+    laravel::task::spawn(async move {
+        let parsed = (ParseMessage { message_id }).dispatch().await;
+
+        if let Err(error) = parsed {
+            tracing::error!(%error, message_id, "the reading could not be queued");
+        }
+
+        if has_media {
+            let fetched = (FetchMedia { message_id }).dispatch().await;
+
+            if let Err(error) = fetched {
+                tracing::error!(%error, message_id, "the media fetch could not be queued");
+            }
+        }
+    });
 
     Ok(Json(json!({ "status": "accepted", "id": stored.id })))
 }

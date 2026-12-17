@@ -39,8 +39,26 @@ fn delivery(id: &str, text: &str) -> String {
     .to_string()
 }
 
+/// Wait for the follow-up work the receiver queues after its answer. The receiver deliberately
+/// does not wait for it, so a test cannot assert on it the moment the response lands.
+async fn wait_for_count(table: &str, expected: u64) {
+    for _ in 0..200 {
+        let count: u64 = laravel::db::table(table).count().await.unwrap();
+
+        if count == expected {
+            return;
+        }
+
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+
+    let count: u64 = laravel::db::table(table).count().await.unwrap();
+
+    assert_eq!(count, expected, "{table} never reached {expected}");
+}
+
 #[laravel::test]
-async fn a_signed_delivery_is_stored_and_read_into_a_listing(app: Application) {
+async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
     let body = delivery("wamid-1", "متوفر اوجمنتين 20 علبه سعر 95");
 
     app.post("/webhooks/whatsclaw")
@@ -56,7 +74,8 @@ async fn a_signed_delivery_is_stored_and_read_into_a_listing(app: Application) {
 
     app.assert_database_has("messages", json!({ "external_id": "wamid-1" }))
         .await;
-    app.assert_database_has("listings", json!({ "kind": "offer", "quantity": "20 علبه" }))
+    wait_for_count("offers", 1).await;
+    app.assert_database_has("offers", json!({ "quantity": "20 علبه" }))
         .await;
 }
 
@@ -69,16 +88,21 @@ async fn a_repeated_delivery_is_stored_once(app: Application) {
         app.post("/webhooks/whatsclaw")
             .header("content-type", "application/json")
             .header("x-whatsclaw-signature", signature.clone())
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
             .body(body.clone())
             .await
             .assert_ok();
     }
 
+    // "محتاج" is a request, so the reading lands in requests, once, however many times the same
+    // delivery arrives.
+    wait_for_count("requests", 1).await;
+
     let messages: u64 = laravel::db::table("messages").count().await.unwrap();
-    let listings: u64 = laravel::db::table("listings").count().await.unwrap();
+    let requests: u64 = laravel::db::table("requests").count().await.unwrap();
 
     assert_eq!(messages, 1);
-    assert_eq!(listings, 1);
+    assert_eq!(requests, 1);
 }
 
 #[laravel::test]
@@ -115,7 +139,12 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
     app.assert_database_has("messages", json!({ "external_id": "wamid-4" }))
         .await;
 
-    let listings: u64 = laravel::db::table("listings").count().await.unwrap();
+    // Give the queued reading time to run, so this is not passing just because nothing has run yet.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 
-    assert_eq!(listings, 0);
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    let requests: u64 = laravel::db::table("requests").count().await.unwrap();
+
+    assert_eq!(offers, 0);
+    assert_eq!(requests, 0);
 }

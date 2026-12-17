@@ -15,6 +15,10 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   written after the gateway answers, carrying either whatsclaw's id and the sent state or the
   failure code the screen shows. Proved live both ways (sent, and a refused connection recorded as
   `failed`).
+- Slice 0v: the webhook receiver answers before the work. The message row is the only synchronous
+  write; the reading and the media fetch are queued from a task spawned after the response, so a slow
+  reader cannot hold up whatsclaw's fan-out to the other endpoints on the session. The whole test
+  suite runs green for the first time - `cargo test` across all targets, not just `--lib`.
 - Slice 0t: the contract client is built on first use, so importing a module no longer needs a
   browser; the send-path hook tests collect again.
 
