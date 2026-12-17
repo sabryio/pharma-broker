@@ -35,6 +35,9 @@ function Offers() {
 
   const offers = useMemo(() => data?.data || [], [data])
   const totalCount = data?.meta?.total || 0
+  // Rows the server could not decode. The list shows what it could read and says which ones it
+  // could not, with their ids, because a count with no way to reach the rows is a dead end.
+  const unreadable = data?.unreadable ?? []
   const pageCount = Math.ceil(totalCount / pagination.pageSize)
 
   const columnHelper = createColumnHelper<Offer>()
@@ -108,6 +111,17 @@ function Offers() {
             </p>
           </div>
         </div>
+
+        {unreadable.length > 0 && (
+          <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {unreadable.length === 1
+              ? '1 row could not be read and is not shown'
+              : `${unreadable.length} rows could not be read and are not shown`}
+            {' — '}
+            {unreadable.length === 1 ? 'id' : 'ids'} {unreadable.join(', ')}. The rest of the list is
+            unaffected.
+          </p>
+        )}
 
         {/* Filters */}
         <div className="flex items-center gap-3">
@@ -211,12 +225,11 @@ function Offers() {
           {!isLoading && !isError && offers.length > 0 && (
             <div className="flex items-center justify-between px-6 py-4 border-t border-border">
               <div className="text-sm text-muted-foreground">
-                Showing {pagination.pageIndex * pagination.pageSize + 1} -{' '}
-                {Math.min(
-                  (pagination.pageIndex + 1) * pagination.pageSize,
-                  totalCount,
-                )}{' '}
-                of {totalCount}
+                {/* Counted from the rows actually shown, not from the page arithmetic: with one row
+                    unreadable the old line said "5 of 5" above four rows, which is a claim the page
+                    cannot keep. */}
+                Showing {offers.length} of {totalCount}
+                {unreadable.length > 0 && ` (${unreadable.length} could not be read)`}
               </div>
               <div className="flex items-center gap-2">
                 <button

@@ -25,6 +25,8 @@ export type ApiResponse<T> = {
   data: T | null
   error?: string | null
   meta?: PaginationMeta | null
+  /** Ids the server could not decode. Empty is normal; a list here means the page must say so. */
+  unreadable?: number[]
 }
 
 // Pagination query params

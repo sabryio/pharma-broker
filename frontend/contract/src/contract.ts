@@ -451,7 +451,11 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/requests' }))
       .input(ListInput)
-      .output(Paginated(Request)),
+      .output(
+        Paginated(Request).extend({
+          unreadable: z.array(z.number().int()),
+        }),
+      ),
   },
 }
 
