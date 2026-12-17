@@ -38,11 +38,11 @@ pub async fn demo() -> laravel::Result<()> {
 
         // The readings behind the posts, so the list does not call them unread.
         let readings = [
-            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (10, 10, 'model', 'demo', 'v1', 'offer', 'اوجمنتين 1جم', '20 علبه', '95', 0.92, current_timestamp, current_timestamp)",
-            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (11, 11, 'model', 'demo', 'v1', 'request', 'اوجمنتين', '5 علب', '100', 0.88, current_timestamp, current_timestamp)",
-            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (12, 12, 'model', 'demo', 'v1', 'offer', 'لوسك', '12 علبه', '60', 0.81, current_timestamp, current_timestamp)",
-            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (13, 13, 'model', 'demo', 'v1', 'request', 'لوسك كبسول', '30 علبه', '70', 0.79, current_timestamp, current_timestamp)",
-            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (14, 14, 'model', 'demo', 'v1', 'offer', 'اوجمنتين 1جم', '8 علب', '110', 0.9, current_timestamp, current_timestamp)",
+            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (10, 10, 'model', 'demo', 'v1', 'offer', 'اوجمنتين 1جم', '20 علبه', '95', 92, current_timestamp, current_timestamp)",
+            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (11, 11, 'model', 'demo', 'v1', 'request', 'اوجمنتين', '5 علب', '100', 88, current_timestamp, current_timestamp)",
+            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (12, 12, 'model', 'demo', 'v1', 'offer', 'لوسك', '12 علبه', '60', 81, current_timestamp, current_timestamp)",
+            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (13, 13, 'model', 'demo', 'v1', 'request', 'لوسك كبسول', '30 علبه', '70', 79, current_timestamp, current_timestamp)",
+            "insert or ignore into message_readings (id, message_id, source, model, prompt_version, kind, medication_name, quantity, price, confidence, created_at, updated_at) values (14, 14, 'model', 'demo', 'v1', 'offer', 'اوجمنتين 1جم', '8 علب', '110', 90, current_timestamp, current_timestamp)",
         ];
 
         for sql in readings {
@@ -52,11 +52,11 @@ pub async fn demo() -> laravel::Result<()> {
         // Three offers and two requests. One of each is already matched, one offer has expired, and
         // one request was withdrawn - the statuses the chips offer, not four rows that all say active.
         let rows = [
-            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (10, 10, 'اوجمنتين 1جم', '20 علبه', '95', 'matched', 0.92, 10, current_timestamp, current_timestamp)",
-            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (12, 12, 'لوسك', '12 علبه', '60', 'active', 0.81, 12, current_timestamp, current_timestamp)",
-            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (14, 14, 'اوجمنتين 1جم', '8 علب', '110', 'expired', 0.9, 14, current_timestamp, current_timestamp)",
-            "insert or ignore into requests (id, message_id, medication_name, quantity, target_price, status, confidence, reading_id, created_at, updated_at) values (11, 11, 'اوجمنتين', '5 علب', '100', 'matched', 0.88, 11, current_timestamp, current_timestamp)",
-            "insert or ignore into requests (id, message_id, medication_name, quantity, target_price, status, confidence, reading_id, created_at, updated_at) values (13, 13, 'لوسك كبسول', '30 علبه', '70', 'withdrawn', 0.79, 13, current_timestamp, current_timestamp)",
+            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (10, 10, 'اوجمنتين 1جم', '20 علبه', '95', 'matched', 92, 10, current_timestamp, current_timestamp)",
+            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (12, 12, 'لوسك', '12 علبه', '60', 'active', 81, 12, current_timestamp, current_timestamp)",
+            "insert or ignore into offers (id, message_id, medication_name, quantity, price, status, confidence, reading_id, created_at, updated_at) values (14, 14, 'اوجمنتين 1جم', '8 علب', '110', 'expired', 90, 14, current_timestamp, current_timestamp)",
+            "insert or ignore into requests (id, message_id, medication_name, quantity, target_price, status, confidence, reading_id, created_at, updated_at) values (11, 11, 'اوجمنتين', '5 علب', '100', 'matched', 88, 11, current_timestamp, current_timestamp)",
+            "insert or ignore into requests (id, message_id, medication_name, quantity, target_price, status, confidence, reading_id, created_at, updated_at) values (13, 13, 'لوسك كبسول', '30 علبه', '70', 'withdrawn', 79, 13, current_timestamp, current_timestamp)",
         ];
 
         for sql in rows {
