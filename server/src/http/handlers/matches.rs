@@ -147,6 +147,9 @@ pub async fn run(
 
     let mut added = 0;
     let mut considered = 0;
+    // A call that could not be made is not the model declining. Counting them keeps the two apart on
+    // the screen: "paired none" and "could not ask" are different problems for whoever is watching.
+    let mut failed = 0;
 
     for offer in &offers {
         let open: Vec<&Request> = requests
@@ -178,8 +181,7 @@ pub async fn run(
             )
             .await
             else {
-                // A failed call is not a decision: the run says how many pairs it added and how many
-                // posts it offered, and the next run tries again.
+                failed += 1;
                 continue;
             };
 
@@ -203,7 +205,9 @@ pub async fn run(
         }
     }
 
-    Ok(Json(json!({ "added": added, "considered": considered })))
+    Ok(Json(
+        json!({ "added": added, "considered": considered, "failed": failed }),
+    ))
 }
 
 /// What a reviewer sends: the new status, a note when they wrote one, and the price that was agreed

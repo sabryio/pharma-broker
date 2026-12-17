@@ -33,7 +33,7 @@ export async function getMatches(
 }
 
 /** Ask the model to pair the open posts. Answers how many pairs it added and how many it offered. */
-export async function runMatcher(): Promise<{ added: number; considered: number }> {
+export async function runMatcher(): Promise<{ added: number; considered: number; failed: number }> {
   return contract().matches.run()
 }
 
