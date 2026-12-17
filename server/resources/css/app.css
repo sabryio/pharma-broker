@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @source '../js';
-@source '../../frontend/contract/src';
+@source '../../../frontend/contract/src';
 
 @source not '../../src';
 @source not '../../storage';
