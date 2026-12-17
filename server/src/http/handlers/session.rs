@@ -10,9 +10,17 @@ use laravel::prelude::*;
 use crate::models::User;
 
 /// The signed-in user's own name and address, as the session holds them.
-pub async fn show(user: Authenticated<User>) -> Json<serde_json::Value> {
+pub async fn show(
+    user: Authenticated<User>,
+    config: laravel::config::Section<crate::config::Whatsclaw>,
+) -> Json<serde_json::Value> {
+    // Whether a WhatsApp session is linked is the server's fact, not the browser's: a reply button
+    // enabled because the client guessed is exactly the silent failure the raw list now explains.
+    let whatsclaw_configured = !config.base_url.trim().is_empty() && !config.session_key.trim().is_empty();
+
     Json(serde_json::json!({
         "name": user.name,
         "email": user.email,
+        "whatsclaw_configured": whatsclaw_configured,
     }))
 }

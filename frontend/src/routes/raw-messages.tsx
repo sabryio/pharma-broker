@@ -12,6 +12,9 @@ import {
 } from '@/hooks/use-raw-messages'
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
+
+import { replyState } from '@/lib/reply-state'
+import { useSession } from '@/hooks/use-session'
 import type { RowSelectionState } from '@tanstack/react-table'
 import {
   FilterToolbar,
@@ -55,6 +58,8 @@ function RawMessages() {
 
   // Send message dialog state
   const [replyToMessage, setReplyToMessage] = useState<RawMessage | null>(null)
+  const session = useSession()
+  const whatsappLinked = session.data?.whatsclaw_configured ?? false
 
   // Delete confirmation dialog state
   const [deleteDialogState, setDeleteDialogState] = useState<{
@@ -270,15 +275,12 @@ function RawMessages() {
       participantName: message.participantName,
     })
 
-    if (!message.participantJid) {
-      toast.error('Cannot reply: Participant JID is missing')
-      console.error('❌ Missing participantJid in message:', message)
-      return
-    }
+    // Why this message cannot be answered is a state with a sentence, not a toast naming a field:
+    // the person has to know whether to wait, to re-link the session, or that nothing can be done.
+    const state = replyState({ participantJid: message.participantJid }, whatsappLinked)
 
-    if (!message.participantJid.includes('@')) {
-      toast.error('Invalid JID format: Missing @ symbol')
-      console.error('❌ Invalid JID format:', message.participantJid)
+    if (!state.possible) {
+      toast.error(state.sentence)
       return
     }
 

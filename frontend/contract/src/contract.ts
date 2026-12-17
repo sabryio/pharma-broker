@@ -431,7 +431,9 @@ export const contract = {
     show: oc
       .meta(openapi({ method: 'GET', path: '/api/session' }))
       .input(z.object({}))
-      .output(z.object({ name: z.string(), email: z.string() })),
+      // `whatsclaw_configured` is the server's answer to "is a WhatsApp session linked", so the raw
+      // list can say why a reply is unavailable instead of disabling a button silently.
+      .output(z.object({ name: z.string(), email: z.string(), whatsclaw_configured: z.boolean() })),
   },
   stats: {
     get: oc
