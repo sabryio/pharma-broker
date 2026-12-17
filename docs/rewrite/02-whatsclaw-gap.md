@@ -70,3 +70,37 @@ One of:
 Until then the ingest and send sides are built behind ports with a fake transport that speaks the
 documented subset above, so the slice runs end to end and only the adapter's body changes when the
 contract arrives.
+
+## Resolved: the consumer contract doc
+
+whatsclaw now publishes `apps/backend/docs/consumer-contract.md` (main `d32a490`, doc landed in
+`7e9a577`), every claim citing file:line. This Instinct cannot open the whatsclaw repo, so the facts
+below are recorded from the report that relayed the doc, not from reading it directly - the next run
+should confirm each against the doc before wiring, and cite the lines it used.
+
+What changes in this plan:
+
+- **Inbound is a stream, not a webhook.** `GET /api/stream`, with `session.connected` and
+  `session.disconnected` events. There is no `POST /v1/messages`, no `GET /v1/events`.
+- **Outbound is `POST /api/messages/text`** with `{"to","text"}`; media goes over multipart. There is
+  no `/v1/media/upload`.
+- **Three ids, and only one is ours.** The envelope `id` is the delivery id (UUIDv7), stable across
+  retries of that delivery only. `data.message.id` is whatsclaw's own row id and the one to ingest
+  on: a WhatsApp redelivery is deduped on (session, direction, provider_message_id) and returns the
+  existing row with no second delivery. `data.message.provider_message_id` is WhatsApp's, which
+  receipts refer to. Both whatsclaw ids are SQLite rows, so a re-pair does not change them, and
+  outbound sends share the id space.
+- **Media** is at `data.message.media`, fetched from `GET /api/messages/{id}/media` with the session
+  key. Reading a top-level `media` field would silently never see a picture.
+- **No catch-up by polling.** The message list takes a `before` cursor and no `since` cursor, so a
+  poller cannot enumerate what arrived while it was down; recovery is the stream plus the deliveries
+  list and replay.
+- **Unsettled, and to be left open rather than encoded around:** a group sender may be identified by
+  neither number nor JID; `group_name` is a best-effort cache hit; `session.disconnected` carries
+  `{"status"}` only, with a reason code requested.
+
+What this means for the code that exists: the webhook route, its signature middleware and the
+`session_key`/delivery shape were built against a surface that does not exist. They are the right
+shape for a port - a verified inbound event in, a dedupe on the message id, a queued read - but the
+transport around them has to become an SSE consumer keyed on `data.message.id`, and the send path
+becomes `POST /api/messages/text`.
