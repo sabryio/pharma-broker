@@ -1,7 +1,7 @@
 import { pageOf, toOffer, toRequest } from './offer-adapters'
 import { contract } from './contract'
 import type { ApiResponse, PaginationParams } from '@/schema/api'
-import type { Offer, Stats, Request } from '@/schema/offer-request'
+import type { Offer, Request } from '@/schema/offer-request'
 
 /**
  * Fetch a page of offers through the contract
@@ -35,14 +35,6 @@ export async function getRequests(
     error: null,
     meta: { total: page.total, limit, offset },
   }
-}
-
-/**
- * The dashboard's counters. Not on the contract yet: the stats procedure belongs to the matching
- * module, which counts offers, requests, matches and processed messages in one query.
- */
-export async function getStats(): Promise<Stats> {
-  throw new Error('stats are not on the contract yet: waiting on the matching module')
 }
 
 // ============================================================================

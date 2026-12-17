@@ -1,5 +1,5 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { getOffers, getRequests, getStats } from '@/api/offers'
+import { getOffers, getRequests } from '@/api/offers'
 import type { PaginationParams } from '@/schema/api'
 
 /**
@@ -30,14 +30,3 @@ export function useRequests(params: PaginationParams = {}) {
   })
 }
 
-/**
- * Hook to fetch dashboard stats with React Query
- */
-export function useStats() {
-  return useQuery({
-    queryKey: ['stats'],
-    queryFn: getStats,
-    staleTime: 60 * 1000, // Consider data fresh for 1 minute
-    refetchInterval: 60 * 1000, // Refetch every minute
-  })
-}

@@ -1,18 +1,23 @@
 import { z } from 'zod'
 
-// Offer status enum matching Rust's Status
-export const OfferStatusSchema = z.enum([
-  'Active',
-  'Matched',
-  'Expired',
-  'Cancelled',
-  // a request that was fulfilled; offers never carry it
-  'Fulfilled',
-])
+import type { Offer as OfferRow, Request as RequestRow } from '@contract/contract'
+
+/**
+ * The shape the offers and requests pages render. It is a view model, not the wire shape: the
+ * contract's `Offer` and `Request` are what the server answers, and this is what the table needs -
+ * ids as strings for React keys, the page's own status vocabulary, and the columns the table shows
+ * even when the server has nothing to put in them yet.
+ *
+ * The fields the two shapes share are derived from the contract types rather than written again, so
+ * a column the server renames is a type error here instead of a blank cell on the page.
+ */
+
+// The page's status words, mapped from the server's in api/offer-adapters.ts. They are not the
+// server's enum: the server says `active`, the table says `Active`.
+export const OfferStatusSchema = z.enum(['Active', 'Matched', 'Expired', 'Cancelled', 'Fulfilled'])
 
 export type OfferStatus = z.infer<typeof OfferStatusSchema>
 
-// Urgency level enum - supports both legacy (Normal, Urgent, Critical) and new (normal, soon, urgent, critical)
 export const UrgencyLevelSchema = z.enum([
   'Normal',
   'Soon',
@@ -26,76 +31,53 @@ export const UrgencyLevelSchema = z.enum([
 
 export type UrgencyLevel = z.infer<typeof UrgencyLevelSchema>
 
-// Normalize urgency level to lowercase for consistency
-export const normalizeUrgencyLevel = (level: UrgencyLevel): string => {
+/** Normalise an urgency level to lowercase, which is what the sort and the badge read. */
+export function normalizeUrgencyLevel(level: UrgencyLevel): string {
   return level.toLowerCase()
 }
 
-// Get display name for urgency level
-export const urgencyLevelDisplay = (level: UrgencyLevel): string => {
+/** The urgency level as a person reads it. */
+export function urgencyLevelDisplay(level: UrgencyLevel): string {
   const normalized = normalizeUrgencyLevel(level)
+
   return normalized.charAt(0).toUpperCase() + normalized.slice(1)
 }
 
-// Offer schema matching Rust's Offer entity
-export const OfferSchema = z.object({
-  id: z.string().uuid(),
-  raw_message_id: z.string().uuid(),
-  participant_id: z.string().uuid(),
-  group_id: z.string().uuid(),
-  medication: z.string(),
-  form: z.string().nullable(),
-  concentration: z.string().nullable(),
-  status: OfferStatusSchema,
-  urgency_level: UrgencyLevelSchema,
-  expiry_info: z.string().nullable(),
-  ai_confidence: z.number(),
-  master_medication_id: z.string().uuid().nullable(),
-  medication_curated: z.boolean(),
-  confirmed_match_count: z.number().default(0),
-  created_at: z.string(), // ISO date string
-  updated_at: z.string(), // ISO date string
-})
+export type Offer = Pick<OfferRow, 'created_at' | 'updated_at'> & {
+  id: string
+  raw_message_id: string
+  participant_id: string
+  group_id: string
+  medication: string
+  form: string | null
+  concentration: string | null
+  status: OfferStatus
+  urgency_level: UrgencyLevel
+  expiry_info: string | null
+  master_medication_id: string | null
+  medication_curated: boolean
+  confirmed_match_count: number
+  /** The server's name for the confidence column, kept under the page's name. */
+  ai_confidence: OfferRow['confidence']
+}
 
-export type Offer = z.infer<typeof OfferSchema>
+export type Request = Pick<RequestRow, 'created_at' | 'updated_at'> & {
+  id: string
+  raw_message_id: string
+  participant_id: string
+  group_id: string
+  medication: string
+  form: string | null
+  concentration: string | null
+  urgency_level: UrgencyLevel
+  expiry_requirement: string | null
+  status: OfferStatus
+  master_medication_id: string | null
+  medication_curated: boolean
+  confirmed_match_count: number
+  /** The server's name for the confidence column, kept under the page's name. */
+  ai_confidence: RequestRow['confidence']
+}
 
-// Stats schema matching Rust's Stats
-export const StatsSchema = z.object({
-  active_offers: z.number(),
-  active_requests: z.number(),
-  pending_matches: z.number(),
-  confirmed_today: z.number(),
-  processed_today: z.number(),
-  avg_match_score: z.number(),
-  monitored_groups: z.number(),
-  connected_clients: z.number(),
-})
-
-export type Stats = z.infer<typeof StatsSchema>
-
-// Request status (same as Offer status)
-export const RequestStatusSchema = OfferStatusSchema
-
-export type RequestStatus = z.infer<typeof RequestStatusSchema>
-
-// Request schema matching Rust's Request entity
-export const RequestSchema = z.object({
-  id: z.string().uuid(),
-  raw_message_id: z.string().uuid(),
-  participant_id: z.string().uuid(),
-  group_id: z.string().uuid(),
-  medication: z.string(),
-  form: z.string().nullable(),
-  concentration: z.string().nullable(),
-  urgency_level: UrgencyLevelSchema,
-  expiry_requirement: z.string().nullable(),
-  ai_confidence: z.number(),
-  status: RequestStatusSchema,
-  master_medication_id: z.string().uuid().nullable(),
-  medication_curated: z.boolean(),
-  confirmed_match_count: z.number().default(0),
-  created_at: z.string(), // ISO date string
-  updated_at: z.string(), // ISO date string
-})
-
-export type Request = z.infer<typeof RequestSchema>
+/** The page's status words for a request are the same list as an offer's. */
+export type RequestStatus = OfferStatus
