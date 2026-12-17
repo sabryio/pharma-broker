@@ -153,7 +153,7 @@ pub struct SendForm {
 /// The list's filter, the row's flag and the failed-message list all read this join, so there is one
 /// description of the word. It is a subquery rather than a plain join because a message can have
 /// several readings and a join would multiply its row.
-const READINGS_JOIN: &str = "from messages m left join (select message_id, count(*) as readings, \
+pub(crate) const READINGS_JOIN: &str = "from messages m left join (select message_id, count(*) as readings, \
      min(case when medication_name is null then coalesce(error, 'unread') end) as reading_error \
      from message_readings group by message_id) r on r.message_id = m.id";
 

@@ -514,3 +514,33 @@ async fn every_stored_moment_carries_its_zone(app: Application) {
         "match_weights.updated_at carries no zone: {weighed_at}"
     );
 }
+/// The dashboard's counts come from the tables the lists read.
+///
+/// Red if a card starts counting something else: the medication just created has to appear in the
+/// count, and an empty shop has to answer zeros rather than nothing.
+#[laravel::test]
+async fn the_stats_route_counts_what_the_lists_hold(app: Application) {
+    let user = signed_in().await;
+
+    app.get("/api/stats")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("medications", 0)
+        .assert_json_path("offers", 0)
+        .assert_json_path("messages", 0)
+        .assert_json_path("matches_pending", 0);
+
+    app.post("/api/medications")
+        .header("content-type", "application/json")
+        .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    app.get("/api/stats")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("medications", 1);
+}

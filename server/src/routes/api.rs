@@ -47,5 +47,6 @@ pub fn routes(route: &mut Router) {
         route.get("/offers", offers::index);
         route.get("/requests", requests::index);
         route.get("/audit-events", crate::audit::index);
+        route.get("/stats", crate::http::handlers::stats::index);
     });
 }

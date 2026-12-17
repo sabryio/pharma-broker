@@ -34,6 +34,18 @@ export const MessageFilter = z.object({
 })
 
 /** One decision a person made in this app, as the server recorded it. */
+/** The dashboard's counts, every one of them computed from the tables the lists read. */
+export const Stats = z.object({
+  offers: z.number().int(),
+  requests: z.number().int(),
+  matches_pending: z.number().int(),
+  matches_confirmed: z.number().int(),
+  matches_rejected: z.number().int(),
+  medications: z.number().int(),
+  messages: z.number().int(),
+  messages_unread: z.number().int(),
+})
+
 export const AuditEvent = z.object({
   id: z.number().int(),
   // null when the system made the decision; the screen says so rather than inventing a person.
@@ -381,6 +393,12 @@ export const contract = {
       .input(ListInput)
       .output(Paginated(Offer)),
   },
+  stats: {
+    get: oc
+      .meta(openapi({ method: 'GET', path: '/api/stats' }))
+      .input(z.object({}))
+      .output(Stats),
+  },
   auditEvents: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/audit-events' }))
@@ -402,6 +420,7 @@ export type Contract = typeof contract
  * exists once, in this file; everything else names it.
  */
 export type AuditEvent = z.infer<typeof AuditEvent>
+export type Stats = z.infer<typeof Stats>
 export type PageInput = z.infer<typeof PageInput>
 export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>
