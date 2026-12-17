@@ -126,6 +126,19 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   belongs here once quantities are numbers.
 - A weights screen: the two routes exist and the contract covers them, but nothing renders them yet.
   It belongs with analytics rather than the matching page.
+- A strings layer, and the question of whether this shop needs an Arabic UI at all. Counted on 17 December
+  over the 188 files in `frontend/src` (tests excluded): 480 occurrences of English UI text in JSX and
+  in label/placeholder/title/aria-label props, collapsing to 381 distinct strings, plus 171 single-word
+  JSX labels ("Matches", "Groups", "Confirm") that the same count picks up separately. The heaviest
+  files are the legacy debug-recordings screens (49, 40, 37 and 15 occurrences), then supervision
+  (30 and 17), then the rewritten pages.
+  The literals are the easy half. Seven places render a server value straight to the screen with no
+  words around it - `{match.status}`, `{group.kind}`, `{filters.status}`, `{item.status}` twice,
+  `{step.status}` and `{data.last_success.source}` - so "pending" reaches a pharmacist as a code word.
+  Those are not literals and no count of literals finds them: the layer needs a mapping from enum
+  value to translated label per enum (match status, offer and request status, reading source, chat
+  kind, message state), not a lookup by string. A half-translated screen reads as broken rather than
+  as not-yet-done, so this is one decision and one migration, not a patch per row.
 - The offers and requests screens carry five things nobody computes, listed here so the slice that
   rewrites them does not have to rediscover them: the requests filter chips read AI / Open / Fulfilled
   / Urgent while every row says "Active", so the vocabulary drifted and one chip can only return
