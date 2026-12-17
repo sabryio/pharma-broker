@@ -80,8 +80,12 @@ should confirm each against the doc before wiring, and cite the lines it used.
 
 What changes in this plan:
 
-- **Inbound is a stream, not a webhook.** `GET /api/stream`, with `session.connected` and
-  `session.disconnected` events. There is no `POST /v1/messages`, no `GET /v1/events`.
+- **Inbound messages arrive by webhook**, as this ingest already assumed: the consumer verifies the
+  four `X-Whatsclaw-*` headers with a signature over `"<timestamp>.<raw body>"`, answers 2xx/4xx/5xx
+  with the meanings the doc gives, and the sender retries on a seven-attempt ladder with jitter.
+  `GET /api/stream` is a separate consumer for session status only - `session.connected`,
+  `session.disconnected` - not the message path. campclaw does exactly this today
+  (`apps/api/src/whatsapp.rs`, `apps/api/src/http/handlers/inbound.rs`).
 - **Outbound is `POST /api/messages/text`** with `{"to","text"}`; media goes over multipart. There is
   no `/v1/media/upload`.
 - **Three ids, and only one is ours.** The envelope `id` is the delivery id (UUIDv7), stable across
