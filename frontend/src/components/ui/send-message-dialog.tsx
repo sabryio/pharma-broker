@@ -1,7 +1,8 @@
 // Send Message Dialog Component
 // Reusable dialog for composing and sending WhatsApp messages
 
-import { useState, useEffect } from 'react'
+import { useForm } from '@tanstack/react-form'
+import { useEffect, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -14,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Send, Loader2, AlertCircle, User, Phone } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { SendInput as sendSchema } from '@contract/contract'
+import { firstIssue } from '@/lib/form'
 import { useSendMessage } from '@/hooks/use-send-message'
 
 interface SendMessageDialogProps {
@@ -53,16 +56,34 @@ export function SendMessageDialog({
   accentColor = 'teal',
   onSuccess,
 }: SendMessageDialogProps) {
-  const [message, setMessage] = useState(initialMessage)
   const [sendError, setSendError] = useState<string | null>(null)
 
-  // Reset state when dialog opens/closes
+  // The dialog's own form: the recipient is carried in it so the contract's schema can check the
+  // whole send rather than only the text.
+  const form = useForm({
+    defaultValues: { to: recipientJid, text: initialMessage },
+    validators: { onChange: ({ value }) => firstIssue(sendSchema, value) },
+    onSubmit: async ({ value }) => {
+      setSendError(null)
+
+      try {
+        await sendMessageMutation.mutateAsync({
+          recipient_jid: value.to,
+          content: value.text.trim(),
+        })
+      } catch (failure) {
+        setSendError(failure instanceof Error ? failure.message : 'The message could not be sent')
+      }
+    },
+  })
+
+  // Reset state when dialog opens/closes, and when the recipient changes under an open dialog.
   useEffect(() => {
     if (open) {
-      setMessage(initialMessage)
+      form.reset({ to: recipientJid, text: initialMessage })
       setSendError(null)
     }
-  }, [open, initialMessage])
+  }, [open, initialMessage, recipientJid])
 
   const displayName = recipientName || 'Contact'
   const displayJid = recipientJid?.split('@')[0] || recipientJid
@@ -78,47 +99,17 @@ export function SendMessageDialog({
   // Use the send message hook
   const sendMessageMutation = useSendMessage({
     onSuccess: (messageId) => {
-      console.log('✅ Message sent successfully:', { messageId, recipientJid })
-      setMessage('')
+      form.reset({ to: recipientJid, text: '' })
       setSendError(null)
       onOpenChange(false)
       onSuccess?.(messageId)
     },
     onError: (error) => {
-      console.error('❌ Failed to send message:', {
-        error: error.message,
-        recipientJid,
-        messageLength: message.length,
-      })
       setSendError(error.message)
     },
   })
 
-  const handleSendMessage = () => {
-    if (!message.trim() || !recipientJid) {
-      console.warn('⚠️ Cannot send message:', {
-        hasMessage: !!message.trim(),
-        hasRecipientJid: !!recipientJid,
-        recipientJid,
-      })
-      return
-    }
-
-    console.log('📤 Sending message:', {
-      recipientJid,
-      contentLength: message.trim().length,
-      recipientName,
-    })
-
-    setSendError(null)
-    sendMessageMutation.mutate({
-      recipient_jid: recipientJid,
-      content: message.trim(),
-    })
-  }
-
   const isSending = sendMessageMutation.isPending
-  const isOverLimit = message.length > 4096
 
   const accentStyles = {
     teal: {
@@ -185,30 +176,37 @@ export function SendMessageDialog({
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          <Textarea
-            placeholder="Type your message..."
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            className={cn(
-              'min-h-[120px] resize-none focus:ring-2',
-              styles.ring,
+          <form.Field name="text">
+            {(field) => (
+              <div>
+                <Textarea
+                  placeholder="Type your message..."
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  className={cn('min-h-[120px] resize-none focus:ring-2', styles.ring)}
+                  dir="auto"
+                  onKeyDown={(event) => {
+                    // Send on Ctrl+Enter or Cmd+Enter
+                    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                      event.preventDefault()
+                      void form.handleSubmit()
+                    }
+                  }}
+                />
+                {field.state.meta.isTouched && field.state.meta.errors.length > 0 && (
+                  <p className="mt-1 text-xs text-destructive">{field.state.meta.errors[0]}</p>
+                )}
+              </div>
             )}
-            dir="auto"
-            onKeyDown={(e) => {
-              // Send on Ctrl+Enter or Cmd+Enter
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                e.preventDefault()
-                handleSendMessage()
-              }
-            }}
-          />
+          </form.Field>
 
           {/* Quick message templates */}
           <div className="flex flex-wrap gap-2">
             {quickTemplates.map((template) => (
               <button
                 key={template.label}
-                onClick={() => setMessage(template.text)}
+                onClick={() => form.setFieldValue('text', template.text)}
                 className="text-xs px-2 py-1 rounded-full bg-secondary hover:bg-secondary/80 transition-colors"
               >
                 {template.label}
@@ -217,12 +215,15 @@ export function SendMessageDialog({
           </div>
 
           {/* Character count */}
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{message.length} / 4096 characters</span>
-            {isOverLimit && (
-              <span className="text-destructive">Message too long</span>
+          <form.Subscribe selector={(state) => [state.values.text, state.canSubmit, state.isSubmitting] as const}>
+            {([text, canSubmit, isSubmitting]) => (
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{text.length} / 4096 characters</span>
+                {text.length > 4096 && <span className="text-destructive">Message too long</span>}
+                <span className="sr-only">{canSubmit && !isSubmitting ? 'ready' : 'not ready'}</span>
+              </div>
             )}
-          </div>
+          </form.Subscribe>
 
           {/* Keyboard hint */}
           <div className="text-xs text-muted-foreground">
@@ -252,23 +253,27 @@ export function SendMessageDialog({
           >
             Cancel
           </Button>
-          <Button
-            onClick={handleSendMessage}
-            disabled={!message.trim() || isSending || isOverLimit}
-            className={cn('gap-2 min-w-[120px]', styles.button)}
-          >
-            {isSending ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              <>
-                <Send className="w-4 h-4" />
-                Send
-              </>
+          <form.Subscribe selector={(state) => [state.canSubmit, state.values.text] as const}>
+            {([canSubmit, text]) => (
+              <Button
+                onClick={() => void form.handleSubmit()}
+                disabled={!canSubmit || isSending || !text.trim()}
+                className={cn('gap-2 min-w-[120px]', styles.button)}
+              >
+                {isSending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4" />
+                    Send
+                  </>
+                )}
+              </Button>
             )}
-          </Button>
+          </form.Subscribe>
         </DialogFooter>
       </DialogContent>
     </Dialog>

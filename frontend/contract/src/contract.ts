@@ -159,8 +159,9 @@ export const Request = z.object({
 
 /** What the send screen posts, and what the row says afterwards. */
 export const SendInput = z.object({
-  to: z.string().min(1),
-  text: z.string().min(1),
+  to: z.string().min(1, 'Choose who this goes to'),
+  // WhatsApp refuses anything longer, so the limit is the server's rule as much as the screen's.
+  text: z.string().min(1, 'Write the message first').max(4096, 'A WhatsApp message can be at most 4096 characters'),
   idempotency_key: z.string().min(1).optional(),
 })
 
