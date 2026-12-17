@@ -113,7 +113,7 @@ const matchReviewArb = fc.record({
       { nil: null },
     ),
     expiry: fc.option(
-      fc.date().map((d) => d.toISOString()),
+      fc.date({ noInvalidDate: true }).map((d) => d.toISOString()),
       { nil: null },
     ),
     masterId: fc.option(fc.uuid(), { nil: null }),

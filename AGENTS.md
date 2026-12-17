@@ -13,6 +13,9 @@
   slice counts as done.
 - No dead code and no unused dependency: a slice that makes a name or a crate unused removes it in
   the same slice, and `Cargo.toml` has no dependency nothing imports.
+- The bar is `cargo test` across all targets, never `--lib`, and the whole `vitest run`, never one
+  file: a slice is not green until the entire suite is. `--lib` once hid an integration test
+  asserting a retired table and a route the rewrite had dropped.
 - Every test must be able to fail. Say for each new test what would make it red; if you cannot name
   that, the test is decoration and does not go in.
 - No rule in two places: if the same logic exists in the domain and in SQL, or in a handler and in

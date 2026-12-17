@@ -150,6 +150,9 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
     // The answer must not wait for the reading or the media: whatsclaw fans one message out to
     // several endpoints on a session, and a slow 2xx from this one holds up every other endpoint.
     // The row is stored, so the work can be queued after the response.
+    //
+    // `laravel::task::spawn`, not `tokio::spawn`: the queue needs the application context, and a
+    // plain tokio task panics with "can only be used inside the application".
     let message_id = stored.id;
     let has_media = stored.media_mime.is_some() || stored.media_size_bytes.is_some();
 

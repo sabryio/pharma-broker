@@ -44,15 +44,16 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 11. **Frontend type debt** - the pre-existing `tsc` errors in the matches and review-queue components,
     closed by the matches module.
 
-## Open, with the decision made
+## Closed, with what it was
 
-- The pre-existing fast-check property test in `src/schema/__tests__/recording-export.test.ts`
-  (Property 7, "valid export format with correct version") fails. It is red independently of these
-  slices, but red is not normal: decide whether the property asserts something the exporter does not
-  promise, or whether it found a real edge, say which, and fix it - cheapest inside the debug
-  recordings area, so pair it with the module that touches those types.
-- The light/dark screenshots are still unproven: `scripts/screenshot-themes.mjs` exists and refuses
-  an identical pair, but it has not been run since it was written. Run it before any visual claim.
+- The fast-check property test: the property was right, the generator was wrong. `fc.date()` can
+  produce an Invalid Date and `.toISOString()` threw inside the generator, so it failed on roughly
+  one run in three. Fixed with `{ noInvalidDate: true }`; six consecutive runs green, whole suite 43.
+- The theme harness ran. The dashboard has ONE palette: `:root` in `src/styles.css` is the Deep Night
+  theme and `.dark` only repeats it "for compatibility", so light and dark render identically. The
+  harness refused to file the same picture twice and, given `--single-palette`, saved one honest
+  frame per page (`/downloads/offers.png`, `/downloads/requests.png`). A light mode would need a
+  palette that does not exist; that is a design decision for Sabry, not a bug to invent around.
 
 ## Next command
 

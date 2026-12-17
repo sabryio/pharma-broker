@@ -59,7 +59,17 @@ console.log(`${name}: light background ${light.background}, dark background ${da
 console.log(text.slice(0, 300))
 
 if (light.background === dark.background) {
-  console.error(`${name}: the two captures render the same background (${light.background}) - theme switch failed`)
+  if (process.argv.includes('--single-palette')) {
+    // The app defines one palette, so there is no second rendering to prove. Keep one frame and say
+    // so, rather than filing the same picture twice under two names.
+    fs.rmSync(`/downloads/${name}-light.png`, { force: true })
+    fs.renameSync(`/downloads/${name}-dark.png`, `/downloads/${name}.png`)
+    console.log(`${name}: single palette (${light.background}) - saved one frame as ${name}.png`)
+    ws.close()
+    process.exit(0)
+  }
+
+  console.error(`${name}: the two captures render the same background (${light.background}) - theme switch failed. If the app has one palette on purpose, pass --single-palette.`)
   process.exit(1)
 }
 if (light.bytes.equals(dark.bytes)) {

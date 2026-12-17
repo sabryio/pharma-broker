@@ -10,7 +10,9 @@ pub struct Whatsclaw {
     #[env("WHATSCLAW_SESSION_KEY", required)]
     pub session_key: String,
 
-    /// Shared secret the gateway signs webhook deliveries with.
+    /// The secret the gateway signs deliveries to *this* endpoint with. It is ours alone: other
+    /// endpoints on the same session have their own, so rotating it means restarting this app and
+    /// nothing else, and nothing here may assume campclaw's secret is the same.
     #[env("WHATSCLAW_WEBHOOK_SECRET", required)]
     pub webhook_secret: String,
 
