@@ -1,3 +1,20 @@
+//! Ingest, the inbox, and the reader.
+//!
+//! WHICH CASES ASSUME SQLITE. The suite runs on `sqlite://:memory:` per test, and a green here does
+//! not prove the same rule on Postgres. Three cases depend on engine behaviour and are marked where
+//! they sit:
+//!
+//! - `a_copy_that_raced_its_owner_steps_aside_when_the_reader_runs` builds the race by hand, because
+//!   this engine assigns ids at commit under one writer and cannot produce it from two requests.
+//! - `a_second_reading_for_one_message_cannot_be_written` proves the unique index refuses the second
+//!   row. That rule is engine-independent - an index refuses on both - which is why it replaced a
+//!   check that only held on one.
+//! - `an_expired_claim_is_given_back_without_spending_an_attempt` compares epoch seconds in SQL, which
+//!   both engines store as integers here; nothing about it is dialect-specific, but it has not been
+//!   run anywhere else.
+//!
+//! To run the ingest and matching cases against Postgres, see "The Postgres pass" in AGENTS.md.
+
 use hmac::{Hmac, Mac};
 use laravel::Application;
 
@@ -515,6 +532,76 @@ async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: App
 
     app.assert_database_has("chats", json!({ "kind": "group", "name": "صيدليات الجيزة" }))
         .await;
+}
+
+/// A reply that is not JSON at all is a failed reading, and the reply itself is kept.
+///
+/// The mock fakes the model's words and nothing else: this case is about what the server does with
+/// them. Red if the raw reply stops being stored - once the rules are gone, that string is the only
+/// evidence of what the model actually said.
+#[laravel::test]
+async fn a_reply_that_is_not_json_is_recorded_with_the_reply_kept(app: Application) {
+    let _model = model_says("عندي اوجمنتين متاح");
+
+    let body = delivery("wamid-100", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-100")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    let raw: Option<String> = laravel::db::table("message_readings")
+        .value("raw_output")
+        .await
+        .unwrap();
+    let error: Option<String> = laravel::db::table("message_readings").value("error").await.unwrap();
+
+    assert_eq!(raw.as_deref(), Some("عندي اوجمنتين متاح"));
+    assert!(error.is_some(), "a reply that is not JSON is a failure with a reason");
+    assert_eq!(laravel::db::table("offers").count().await.unwrap(), 0);
+}
+
+/// The keys are right and the kind is neither offer nor request: still a failed reading, still with
+/// the reply kept. This is the case a heuristic stand-in for the model would quietly pass.
+#[laravel::test]
+async fn a_reply_with_an_unknown_kind_is_recorded_with_the_reply_kept(app: Application) {
+    let _model =
+        model_says(r#"{"kind":"question","medication_name":"اوجمنتين","concentration":"1جم","confidence":70}"#);
+
+    let body = delivery("wamid-101", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-101")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    let raw: Option<String> = laravel::db::table("message_readings")
+        .value("raw_output")
+        .await
+        .unwrap();
+    let error: Option<String> = laravel::db::table("message_readings").value("error").await.unwrap();
+
+    assert!(
+        raw.unwrap_or_default().contains("question"),
+        "the reply is kept verbatim"
+    );
+    assert!(error.is_some());
+    assert_eq!(laravel::db::table("offers").count().await.unwrap(), 0);
+    assert_eq!(laravel::db::table("requests").count().await.unwrap(), 0);
 }
 
 async fn enqueue_inbox(delivery_id: &str, body: &str, state: &str, claimed_at: Option<i64>) {

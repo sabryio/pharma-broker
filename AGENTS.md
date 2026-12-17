@@ -50,3 +50,28 @@
 - The whatsclaw session key stays on the server: media goes to the browser through
   `/media/messages/{message}`, never from the gateway, and the send path reads its key from config.
 - No secret in the tree.
+
+## The Postgres pass
+
+The suite runs on SQLite, and one defect hid behind that: a duplicate check that only held where ids
+are assigned at commit under a single writer. The rule was fixed to be engine-independent (a unique
+index), but "it holds on both" is a belief until it is run on the second engine.
+
+This box has the Postgres **client** (`psql`, `createdb`, libpq 14) and no server, no docker, and no
+sudo, so the pass needs a server from elsewhere. The app is already driver-agnostic - `laravel-rust`
+is built with `database-postgres` and `database-sqlite`, and the connection string picks - so the
+whole pass is an environment variable:
+
+```sh
+# Against a Postgres you control, on an empty database:
+cd server
+DATABASE_URL='postgres://user:pass@host:5432/pharma_broker_check?sslmode=require' \
+  cargo run -- migrate
+
+DATABASE_URL='postgres://user:pass@host:5432/pharma_broker_check?sslmode=require' \
+  cargo test --test whatsclaw_ingest
+```
+
+Two things to know before running it: the test harness sets its own `DATABASE_URL` in
+`src/testing.rs`, so the override belongs there (or in `.env.testing`) rather than only on the command
+line; and every case shares one database, so run it on a database nobody else is using, then drop it.
