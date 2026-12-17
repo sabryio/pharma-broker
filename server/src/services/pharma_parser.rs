@@ -28,7 +28,7 @@ struct Reply {
     confidence: Option<u8>,
 }
 
-const PROMPT: &str = "You read Egyptian-Arabic posts from pharmacy WhatsApp groups. Reply with one JSON object and nothing else, with these keys: kind (\"offer\" when the post says the medicine is available, \"request\" when the post is asking for it), medication_name, quantity (as written), price (a number only, or null), expiry (as written, or null), confidence (0-100, how sure you are). Never invent a field you cannot read; use null.";
+const PROMPT: &str = "You read Egyptian-Arabic posts from pharmacy WhatsApp groups and analyse what each one says. Reply with one JSON object and nothing else, with these keys: kind, medication_name, quantity, price, expiry, confidence.";
 
 /// Asks the configured model to read one message. Any failure is returned, never swallowed, so the
 /// caller can fall back and record why.

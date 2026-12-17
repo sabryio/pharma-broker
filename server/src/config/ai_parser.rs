@@ -13,6 +13,10 @@ pub struct AiParser {
     pub api_key: Option<String>,
 
     /// Bumped whenever the prompt changes, so two readings are never confused.
-    #[env("AI_PROMPT_VERSION", default = "1")]
+    ///
+    /// 2: the system prompt carries no rules any more - no field-by-field instructions, no
+    /// conditional lines, no "never invent a field". It says what the model is looking at, what to
+    /// analyse and the shape of the reply, and the reading is whatever the model makes of the post.
+    #[env("AI_PROMPT_VERSION", default = "2")]
     pub prompt_version: String,
 }
