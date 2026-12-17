@@ -1,3 +1,4 @@
+pub mod ai_health;
 pub mod auth;
 pub mod media;
 pub mod messages;

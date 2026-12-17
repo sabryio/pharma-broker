@@ -121,7 +121,36 @@ export const BulkOutcome = z.object({
 
 export const BulkInput = z.object({ ids: z.array(z.number().int().positive()) })
 
+/** What the server can honestly say about the reader. */
+export const AiHealth = z.object({
+  state: z.enum(['no_model', 'failing', 'idle', 'answering']),
+  configured: z.boolean(),
+  model: z.string(),
+  prompt_version: z.string(),
+  last_attempt: z
+    .object({
+      source: z.string().nullish(),
+      model: z.string().nullish(),
+      medication_name: z.string().nullish(),
+      error: z.string().nullish(),
+      created_at: z.string().nullish(),
+    })
+    .nullish(),
+  last_success: z
+    .object({
+      source: z.string().nullish(),
+      model: z.string().nullish(),
+      medication_name: z.string().nullish(),
+      error: z.string().nullish(),
+      created_at: z.string().nullish(),
+    })
+    .nullish(),
+})
+
 export const contract = {
+  ai: {
+    health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
+  },
   messages: {
     list: oc
       .route({ method: 'GET', path: '/api/messages' })
@@ -167,6 +196,7 @@ export const contract = {
 }
 
 export type Contract = typeof contract
+export type AiHealth = z.infer<typeof AiHealth>
 export type Message = z.infer<typeof Message>
 export type MessageRow = z.infer<typeof MessageRow>
 export type SendResult = z.infer<typeof SendResult>

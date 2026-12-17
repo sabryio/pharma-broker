@@ -1,6 +1,6 @@
 use laravel::prelude::*;
 
-use crate::http::handlers::{messages, offers, requests};
+use crate::http::handlers::{ai_health, messages, offers, requests};
 
 /// Which framework build this is, so a deploy can be identified from outside.
 pub async fn version() -> Json<serde_json::Value> {
@@ -9,6 +9,7 @@ pub async fn version() -> Json<serde_json::Value> {
 
 pub fn routes(route: &mut Router) {
     route.get("/version", version);
+    route.get("/ai/health", ai_health::show);
     route.get("/messages", messages::index);
     route.post("/messages/text", messages::store);
     route.get("/messages/{message}", messages::show);
