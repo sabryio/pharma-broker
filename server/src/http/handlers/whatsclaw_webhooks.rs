@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::actions::session_events::{classify_disconnect, DisconnectAction};
+use crate::actions::session_events::{DisconnectAction, classify_disconnect};
 use crate::jobs::{FetchMedia, ParseMessage};
 use crate::models::Message;
 
@@ -113,9 +113,8 @@ pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>>
 }
 
 async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> {
-    let Ok(message) = serde_json::from_value::<Inbound>(
-        delivery.data.get("message").cloned().unwrap_or_default(),
-    ) else {
+    let Ok(message) = serde_json::from_value::<Inbound>(delivery.data.get("message").cloned().unwrap_or_default())
+    else {
         laravel::abort!(422);
     };
 

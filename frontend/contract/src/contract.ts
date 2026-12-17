@@ -7,18 +7,20 @@ import { z } from 'zod'
  * the running server still matches these schemas.
  */
 
-export const ListingKind = z.enum(['offer', 'request'])
+/** The envelope every list route answers with: one page of rows and how many rows there are. */
+export const Paginated = <Item extends z.ZodTypeAny>(item: Item) =>
+  z.object({
+    data: z.array(item),
+    total: z.number().int(),
+    per_page: z.number().int(),
+    current_page: z.number().int(),
+    last_page: z.number().int(),
+  })
 
-export const Listing = z.object({
-  id: z.number().int(),
-  message_id: z.number().int(),
-  kind: ListingKind,
-  medication_name: z.string(),
-  quantity: z.string().nullable(),
-  price: z.string().nullable(),
-  confidence: z.number().int().min(0).max(100),
-  created_at: z.string(),
-  updated_at: z.string(),
+/** What a list route reads from its query string. `page` is 1-based. */
+export const PageInput = z.object({
+  page: z.number().int().min(1).optional(),
+  per_page: z.number().int().min(1).max(100).optional(),
 })
 
 export const Message = z.object({
@@ -46,7 +48,6 @@ export const Message = z.object({
   created_at: z.string(),
   updated_at: z.string(),
 })
-
 
 export const Offer = z.object({
   id: z.number().int(),
@@ -76,22 +77,24 @@ export const Request = z.object({
 })
 
 export const contract = {
-  listings: {
-    list: oc.route({ method: 'GET', path: '/api/listings' }).output(z.array(Listing)),
-  },
   messages: {
     list: oc.route({ method: 'GET', path: '/api/messages' }).output(z.array(Message)),
   },
   offers: {
-    list: oc.route({ method: 'GET', path: '/api/offers' }).output(z.array(Offer)),
+    list: oc
+      .route({ method: 'GET', path: '/api/offers' })
+      .input(PageInput)
+      .output(Paginated(Offer)),
   },
   requests: {
-    list: oc.route({ method: 'GET', path: '/api/requests' }).output(z.array(Request)),
+    list: oc
+      .route({ method: 'GET', path: '/api/requests' })
+      .input(PageInput)
+      .output(Paginated(Request)),
   },
 }
 
 export type Contract = typeof contract
-export type Listing = z.infer<typeof Listing>
 export type Message = z.infer<typeof Message>
 export type Offer = z.infer<typeof Offer>
 export type Request = z.infer<typeof Request>

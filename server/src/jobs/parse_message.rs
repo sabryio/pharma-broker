@@ -4,7 +4,7 @@ use laravel::queue::{Queueable, job};
 
 use crate::actions::read_message;
 use crate::config::AiParser;
-use crate::models::{Listing, ListingKind, Message, MessageReading, Offer, Request};
+use crate::models::{Message, MessageReading, Offer, ReadingKind, Request};
 
 #[derive(Queueable)]
 pub struct ParseMessage {
@@ -36,18 +36,8 @@ impl ParseMessage {
         })
         .await?;
 
-        create!(Listing {
-            message_id: message.id,
-            kind: reading.kind,
-            medication_name: &reading.medication_name,
-            quantity: reading.quantity.clone(),
-            price: reading.price.clone(),
-            confidence: reading.confidence,
-        })
-        .await?;
-
         match reading.kind {
-            ListingKind::Offer => {
+            ReadingKind::Offer => {
                 create!(Offer {
                     message_id: message.id,
                     reading_id: Some(stored.id),
@@ -59,7 +49,7 @@ impl ParseMessage {
                 })
                 .await?;
             }
-            ListingKind::Request => {
+            ReadingKind::Request => {
                 create!(Request {
                     message_id: message.id,
                     reading_id: Some(stored.id),

@@ -6,6 +6,8 @@ export const OfferStatusSchema = z.enum([
   'Matched',
   'Expired',
   'Cancelled',
+  // a request that was fulfilled; offers never carry it
+  'Fulfilled',
 ])
 
 export type OfferStatus = z.infer<typeof OfferStatusSchema>

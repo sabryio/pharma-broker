@@ -15,12 +15,7 @@ pub enum MediaError {
 
 /// Fetches the bytes of a message's media with the session key
 /// (whatsclaw `apps/backend/docs/consumer-contract.md` §5 and §7.5, `routes.rs:161-162`).
-pub async fn fetch(
-    base_url: &str,
-    session_key: &str,
-    message_id: &str,
-    limit: usize,
-) -> Result<Vec<u8>, MediaError> {
+pub async fn fetch(base_url: &str, session_key: &str, message_id: &str, limit: usize) -> Result<Vec<u8>, MediaError> {
     let response = client::get(format!(
         "{}/api/messages/{}/media",
         base_url.trim_end_matches('/'),
@@ -35,10 +30,7 @@ pub async fn fetch(
     }
 
     if !response.successful() {
-        return Err(MediaError::Failed(format!(
-            "media answered {}",
-            response.status()
-        )));
+        return Err(MediaError::Failed(format!("media answered {}", response.status())));
     }
 
     if let Some(length) = response
@@ -89,8 +81,8 @@ mod tests {
     }
 
     /// The HTTP client only works inside the application, so each test runs in its scope.
-    #[test]
-    fn brings_the_bytes_back() {
+    #[tokio::test]
+    async fn brings_the_bytes_back() {
         let app = crate::testing::create();
 
         app.scope(async || {
@@ -99,11 +91,12 @@ mod tests {
             let bytes = fetch(&base, "key", "msg-1", 1024).await.unwrap();
 
             assert_eq!(bytes, b"fake-jpeg-bytes");
-        });
+        })
+        .await;
     }
 
-    #[test]
-    fn a_404_is_terminal_rather_than_something_to_retry() {
+    #[tokio::test]
+    async fn a_404_is_terminal_rather_than_something_to_retry() {
         let app = crate::testing::create();
 
         app.scope(async || {
@@ -124,11 +117,12 @@ mod tests {
             let result = fetch(&format!("http://{address}"), "key", "msg-1", 1024).await;
 
             assert_eq!(result, Err(MediaError::NotFound));
-        });
+        })
+        .await;
     }
 
-    #[test]
-    fn refuses_rather_than_truncates_when_the_cap_is_passed() {
+    #[tokio::test]
+    async fn refuses_rather_than_truncates_when_the_cap_is_passed() {
         let app = crate::testing::create();
 
         app.scope(async || {
@@ -137,6 +131,7 @@ mod tests {
             let result = fetch(&base, "key", "msg-1", 8).await;
 
             assert_eq!(result, Err(MediaError::TooLarge { limit: 8 }));
-        });
+        })
+        .await;
     }
 }

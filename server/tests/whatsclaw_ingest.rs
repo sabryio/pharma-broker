@@ -1,6 +1,6 @@
 use hmac::{Hmac, Mac};
-use laravel::testing::prelude::*;
 use laravel::Application;
+use laravel::testing::prelude::*;
 use sha2::Sha256;
 
 const SECRET: &str = "test-secret";
@@ -56,11 +56,8 @@ async fn a_signed_delivery_is_stored_and_read_into_a_listing(app: Application) {
 
     app.assert_database_has("messages", json!({ "external_id": "wamid-1" }))
         .await;
-    app.assert_database_has(
-        "listings",
-        json!({ "kind": "offer", "quantity": "20 علبه" }),
-    )
-    .await;
+    app.assert_database_has("listings", json!({ "kind": "offer", "quantity": "20 علبه" }))
+        .await;
 }
 
 #[laravel::test]

@@ -1,46 +1,48 @@
-import apiClient from './client'
+import { pageOf, toOffer, toRequest } from './offer-adapters'
+import { contractClient } from './contract'
 import type { ApiResponse, PaginationParams } from '@/schema/api'
 import type { Offer, Stats, Request } from '@/schema/offer-request'
 
 /**
- * Fetch paginated offers from the API
+ * Fetch a page of offers through the contract
  */
 export async function getOffers(
   params: PaginationParams = {},
 ): Promise<ApiResponse<Offer[]>> {
   const { limit = 20, offset = 0 } = params
+  const page = await contractClient.offers.list(pageOf(params))
 
-  const response = await apiClient.get<ApiResponse<Offer[]>>('/api/offers', {
-    params: { limit, offset },
-  })
-
-  return response.data
+  return {
+    success: true,
+    data: page.data.map(toOffer),
+    error: null,
+    meta: { total: page.total, limit, offset },
+  }
 }
 
 /**
- * Fetch paginated requests from the API
+ * Fetch a page of requests through the contract
  */
 export async function getRequests(
   params: PaginationParams = {},
 ): Promise<ApiResponse<Request[]>> {
   const { limit = 20, offset = 0 } = params
+  const page = await contractClient.requests.list(pageOf(params))
 
-  const response = await apiClient.get<ApiResponse<Request[]>>(
-    '/api/requests',
-    {
-      params: { limit, offset },
-    },
-  )
-
-  return response.data
+  return {
+    success: true,
+    data: page.data.map(toRequest),
+    error: null,
+    meta: { total: page.total, limit, offset },
+  }
 }
 
 /**
- * Fetch dashboard stats from the API
+ * The dashboard's counters. Not on the contract yet: the stats procedure belongs to the matching
+ * module, which counts offers, requests, matches and processed messages in one query.
  */
 export async function getStats(): Promise<Stats> {
-  const response = await apiClient.get<Stats>('/api/stats')
-  return response.data
+  throw new Error('stats are not on the contract yet: waiting on the matching module')
 }
 
 // ============================================================================
@@ -77,29 +79,22 @@ export interface ItemSummary {
 }
 
 /**
- * Reclassify an item (offer to request or vice versa)
+ * Move a row between offers and requests. The procedure and its handler are part of the offers
+ * module still to be written; until then this reports that instead of pretending to have done it.
  */
 export async function reclassifyItem(
   request: ReclassifyRequest,
 ): Promise<ReclassifyResponse> {
-  const response = await apiClient.post<ReclassifyResponse>(
-    '/api/reclassify',
-    request,
+  throw new Error(
+    `reclassify is not on the contract yet: ${request.sourceType} ${request.sourceId} -> ${request.targetType}`,
   )
-  return response.data
 }
 
 /**
- * Get an item by type and ID
+ * Read one row by kind and id. Same module, same reason.
  */
-export async function getItem(
-  itemType: ItemType,
-  id: string,
-): Promise<ItemSummary> {
-  const response = await apiClient.get<ItemSummary>(
-    `/api/items/${itemType}/${id}`,
-  )
-  return response.data
+export async function getItem(itemType: ItemType, id: string): Promise<ItemSummary> {
+  throw new Error(`item lookup is not on the contract yet: ${itemType} ${id}`)
 }
 
 // ============================================================================
@@ -126,14 +121,13 @@ export interface ReparseResponse {
 }
 
 /**
- * Re-parse an item with AI to correct medication identification
+ * Ask the reader to read one message again with a hint. Needs the re-parse procedure on the
+ * contract, which reuses the AI seam that already exists server-side.
  */
 export async function reparseItem(
   request: ReparseRequest,
 ): Promise<ReparseResponse> {
-  const response = await apiClient.post<ReparseResponse>(
-    '/api/reparse',
-    request,
+  throw new Error(
+    `re-parse is not on the contract yet: ${request.itemType} ${request.itemId}`,
   )
-  return response.data
 }

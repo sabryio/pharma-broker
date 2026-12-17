@@ -9,67 +9,22 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SupervisionRouteImport } from './routes/supervision'
-import { Route as ReviewQueueRouteImport } from './routes/review-queue'
-import { Route as RequestsRouteImport } from './routes/requests'
-import { Route as RawMessagesRouteImport } from './routes/raw-messages'
-import { Route as PriorityMedicationsRouteImport } from './routes/priority-medications'
-import { Route as ParsingReviewRouteImport } from './routes/parsing-review'
-import { Route as OffersRouteImport } from './routes/offers'
-import { Route as MatchesRouteImport } from './routes/matches'
-import { Route as GroupsRouteImport } from './routes/groups'
-import { Route as DebugRecordingsRouteImport } from './routes/debug-recordings'
-import { Route as AiHealthRouteImport } from './routes/ai-health'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AiHealthRouteImport } from './routes/ai-health'
+import { Route as DebugRecordingsRouteImport } from './routes/debug-recordings'
+import { Route as GroupsRouteImport } from './routes/groups'
+import { Route as MatchesRouteImport } from './routes/matches'
+import { Route as OffersRouteImport } from './routes/offers'
+import { Route as ParsingReviewRouteImport } from './routes/parsing-review'
+import { Route as PriorityMedicationsRouteImport } from './routes/priority-medications'
+import { Route as RawMessagesRouteImport } from './routes/raw-messages'
+import { Route as RequestsRouteImport } from './routes/requests'
+import { Route as ReviewQueueRouteImport } from './routes/review-queue'
+import { Route as SupervisionRouteImport } from './routes/supervision'
 
-const SupervisionRoute = SupervisionRouteImport.update({
-  id: '/supervision',
-  path: '/supervision',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReviewQueueRoute = ReviewQueueRouteImport.update({
-  id: '/review-queue',
-  path: '/review-queue',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RequestsRoute = RequestsRouteImport.update({
-  id: '/requests',
-  path: '/requests',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RawMessagesRoute = RawMessagesRouteImport.update({
-  id: '/raw-messages',
-  path: '/raw-messages',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PriorityMedicationsRoute = PriorityMedicationsRouteImport.update({
-  id: '/priority-medications',
-  path: '/priority-medications',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ParsingReviewRoute = ParsingReviewRouteImport.update({
-  id: '/parsing-review',
-  path: '/parsing-review',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OffersRoute = OffersRouteImport.update({
-  id: '/offers',
-  path: '/offers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MatchesRoute = MatchesRouteImport.update({
-  id: '/matches',
-  path: '/matches',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GroupsRoute = GroupsRouteImport.update({
-  id: '/groups',
-  path: '/groups',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DebugRecordingsRoute = DebugRecordingsRouteImport.update({
-  id: '/debug-recordings',
-  path: '/debug-recordings',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AiHealthRoute = AiHealthRouteImport.update({
@@ -77,9 +32,54 @@ const AiHealthRoute = AiHealthRouteImport.update({
   path: '/ai-health',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const DebugRecordingsRoute = DebugRecordingsRouteImport.update({
+  id: '/debug-recordings',
+  path: '/debug-recordings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GroupsRoute = GroupsRouteImport.update({
+  id: '/groups',
+  path: '/groups',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MatchesRoute = MatchesRouteImport.update({
+  id: '/matches',
+  path: '/matches',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OffersRoute = OffersRouteImport.update({
+  id: '/offers',
+  path: '/offers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParsingReviewRoute = ParsingReviewRouteImport.update({
+  id: '/parsing-review',
+  path: '/parsing-review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PriorityMedicationsRoute = PriorityMedicationsRouteImport.update({
+  id: '/priority-medications',
+  path: '/priority-medications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RawMessagesRoute = RawMessagesRouteImport.update({
+  id: '/raw-messages',
+  path: '/raw-messages',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RequestsRoute = RequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReviewQueueRoute = ReviewQueueRouteImport.update({
+  id: '/review-queue',
+  path: '/review-queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupervisionRoute = SupervisionRouteImport.update({
+  id: '/supervision',
+  path: '/supervision',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -188,74 +188,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/supervision': {
-      id: '/supervision'
-      path: '/supervision'
-      fullPath: '/supervision'
-      preLoaderRoute: typeof SupervisionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/review-queue': {
-      id: '/review-queue'
-      path: '/review-queue'
-      fullPath: '/review-queue'
-      preLoaderRoute: typeof ReviewQueueRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/requests': {
-      id: '/requests'
-      path: '/requests'
-      fullPath: '/requests'
-      preLoaderRoute: typeof RequestsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/raw-messages': {
-      id: '/raw-messages'
-      path: '/raw-messages'
-      fullPath: '/raw-messages'
-      preLoaderRoute: typeof RawMessagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/priority-medications': {
-      id: '/priority-medications'
-      path: '/priority-medications'
-      fullPath: '/priority-medications'
-      preLoaderRoute: typeof PriorityMedicationsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/parsing-review': {
-      id: '/parsing-review'
-      path: '/parsing-review'
-      fullPath: '/parsing-review'
-      preLoaderRoute: typeof ParsingReviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/offers': {
-      id: '/offers'
-      path: '/offers'
-      fullPath: '/offers'
-      preLoaderRoute: typeof OffersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/matches': {
-      id: '/matches'
-      path: '/matches'
-      fullPath: '/matches'
-      preLoaderRoute: typeof MatchesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/groups': {
-      id: '/groups'
-      path: '/groups'
-      fullPath: '/groups'
-      preLoaderRoute: typeof GroupsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/debug-recordings': {
-      id: '/debug-recordings'
-      path: '/debug-recordings'
-      fullPath: '/debug-recordings'
-      preLoaderRoute: typeof DebugRecordingsRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ai-health': {
@@ -265,11 +202,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/debug-recordings': {
+      id: '/debug-recordings'
+      path: '/debug-recordings'
+      fullPath: '/debug-recordings'
+      preLoaderRoute: typeof DebugRecordingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/groups': {
+      id: '/groups'
+      path: '/groups'
+      fullPath: '/groups'
+      preLoaderRoute: typeof GroupsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/matches': {
+      id: '/matches'
+      path: '/matches'
+      fullPath: '/matches'
+      preLoaderRoute: typeof MatchesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/offers': {
+      id: '/offers'
+      path: '/offers'
+      fullPath: '/offers'
+      preLoaderRoute: typeof OffersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parsing-review': {
+      id: '/parsing-review'
+      path: '/parsing-review'
+      fullPath: '/parsing-review'
+      preLoaderRoute: typeof ParsingReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/priority-medications': {
+      id: '/priority-medications'
+      path: '/priority-medications'
+      fullPath: '/priority-medications'
+      preLoaderRoute: typeof PriorityMedicationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/raw-messages': {
+      id: '/raw-messages'
+      path: '/raw-messages'
+      fullPath: '/raw-messages'
+      preLoaderRoute: typeof RawMessagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/requests': {
+      id: '/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof RequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/review-queue': {
+      id: '/review-queue'
+      path: '/review-queue'
+      fullPath: '/review-queue'
+      preLoaderRoute: typeof ReviewQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/supervision': {
+      id: '/supervision'
+      path: '/supervision'
+      fullPath: '/supervision'
+      preLoaderRoute: typeof SupervisionRouteImport
       parentRoute: typeof rootRouteImport
     }
   }

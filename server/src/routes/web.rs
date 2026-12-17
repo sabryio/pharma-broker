@@ -2,7 +2,7 @@ use laravel::prelude::*;
 
 use laravel::auth::Authenticate;
 
-use crate::http::handlers::{auth, listings_page, media, welcome};
+use crate::http::handlers::{auth, media, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -11,9 +11,8 @@ pub fn routes(route: &mut Router) {
     route.post("/logout", auth::logout);
 
     route
-        .get("/listings", listings_page::show)
+        .get("/media/messages/{message}", media::show)
         .middleware(Authenticate);
-    route.get("/media/messages/{message}", media::show).middleware(Authenticate);
 
     route.fallback(async || laravel::abort(404));
 }

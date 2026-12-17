@@ -2,13 +2,13 @@ use laravel::numeric::Decimal;
 
 use crate::actions::parse;
 use crate::config::AiParser;
-use crate::models::{ListingKind, ReadingSource};
+use crate::models::{ReadingKind, ReadingSource};
 use crate::services::pharma_parser;
 
 /// One reading of one message, by whichever reader answered.
 #[derive(Debug, Clone)]
 pub struct Reading {
-    pub kind: ListingKind,
+    pub kind: ReadingKind,
     pub medication_name: String,
     pub quantity: Option<String>,
     pub price: Option<Decimal>,
@@ -75,12 +75,10 @@ mod tests {
 
     #[tokio::test]
     async fn falls_back_to_the_deterministic_reader_and_says_why() {
-        let reading = read("متوفر اوجمنتين 20 علبه سعر 95", &unconfigured())
-            .await
-            .unwrap();
+        let reading = read("متوفر اوجمنتين 20 علبه سعر 95", &unconfigured()).await.unwrap();
 
         assert_eq!(reading.source, ReadingSource::Fallback);
-        assert_eq!(reading.kind, ListingKind::Offer);
+        assert_eq!(reading.kind, ReadingKind::Offer);
         assert_eq!(reading.quantity.as_deref(), Some("20 علبه"));
         assert_eq!(reading.error.as_deref(), Some("AI_BASE_URL is not set"));
     }

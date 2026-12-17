@@ -1,11 +1,11 @@
 use laravel::numeric::Decimal;
 
-use crate::models::ListingKind;
+use crate::models::ReadingKind;
 
 /// A pharmacy post read into the fields the review queue needs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedListing {
-    pub kind: ListingKind,
+    pub kind: ReadingKind,
     pub medication_name: String,
     pub quantity: Option<String>,
     pub price: Option<Decimal>,
@@ -15,8 +15,22 @@ pub struct ParsedListing {
 const OFFER_WORDS: [&str; 6] = ["متوفر", "متاح", "موجود", "معروض", "متوفرين", "بيع"];
 const REQUEST_WORDS: [&str; 6] = ["محتاج", "مطلوب", "محتاجين", "مطلوبين", "عايز", "مطلوبه"];
 const UNITS: [&str; 16] = [
-    "علبه", "علب", "قرص", "اقراص", "شريط", "شرايط", "امبول", "امبولات", "كرتونه", "كراتين", "باكو",
-    "زجاجه", "لبوس", "تحاميل", "نقطه", "فوار",
+    "علبه",
+    "علب",
+    "قرص",
+    "اقراص",
+    "شريط",
+    "شرايط",
+    "امبول",
+    "امبولات",
+    "كرتونه",
+    "كراتين",
+    "باكو",
+    "زجاجه",
+    "لبوس",
+    "تحاميل",
+    "نقطه",
+    "فوار",
 ];
 const PRICE_WORDS: [&str; 3] = ["سعر", "بسعر", "بـ"];
 const CURRENCY_WORDS: [&str; 4] = ["جنيه", "جنيهات", "ج", "ج.م"];
@@ -65,12 +79,12 @@ fn confidence(has_quantity: bool, has_price: bool) -> u8 {
     score.min(100)
 }
 
-fn find_intent(tokens: &[&str]) -> Option<(ListingKind, usize)> {
+fn find_intent(tokens: &[&str]) -> Option<(ReadingKind, usize)> {
     tokens.iter().enumerate().find_map(|(index, token)| {
         if OFFER_WORDS.contains(token) {
-            Some((ListingKind::Offer, index))
+            Some((ReadingKind::Offer, index))
         } else if REQUEST_WORDS.contains(token) {
-            Some((ListingKind::Request, index))
+            Some((ReadingKind::Request, index))
         } else {
             None
         }
@@ -170,7 +184,7 @@ mod tests {
     fn reads_an_offer_with_a_quantity_and_a_price() {
         let listing = parse("متوفر اوجمنتين 1 جم 20 علبه سعر 95").unwrap();
 
-        assert_eq!(listing.kind, ListingKind::Offer);
+        assert_eq!(listing.kind, ReadingKind::Offer);
         assert_eq!(listing.medication_name, "اوجمنتين جم");
         assert_eq!(listing.quantity.as_deref(), Some("20 علبه"));
         assert_eq!(listing.price, Some("95".parse::<Decimal>().unwrap()));
@@ -181,7 +195,7 @@ mod tests {
     fn reads_a_request_without_a_price() {
         let listing = parse("محتاج كونجستال 20 قرص").unwrap();
 
-        assert_eq!(listing.kind, ListingKind::Request);
+        assert_eq!(listing.kind, ReadingKind::Request);
         assert_eq!(listing.medication_name, "كونجستال");
         assert_eq!(listing.quantity.as_deref(), Some("20 قرص"));
         assert_eq!(listing.price, None);
@@ -192,7 +206,7 @@ mod tests {
     fn reads_arabic_indic_digits_and_a_currency_word() {
         let listing = parse("متاح بروفين ٤٠٠ مجم ١٢ جنيه").unwrap();
 
-        assert_eq!(listing.kind, ListingKind::Offer);
+        assert_eq!(listing.kind, ReadingKind::Offer);
         assert_eq!(listing.price, Some("12".parse::<Decimal>().unwrap()));
     }
 
@@ -205,7 +219,7 @@ mod tests {
     fn reads_a_request_for_cartons() {
         let listing = parse("مطلوب انسولين 3 كرتونه").unwrap();
 
-        assert_eq!(listing.kind, ListingKind::Request);
+        assert_eq!(listing.kind, ReadingKind::Request);
         assert_eq!(listing.quantity.as_deref(), Some("3 كرتونه"));
     }
 }

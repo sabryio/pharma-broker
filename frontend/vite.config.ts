@@ -24,6 +24,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      '@contract': fileURLToPath(new URL('./contract/src', import.meta.url)),
     },
   },
   server: {
@@ -37,7 +38,7 @@ export default defineConfig({
     },
     proxy: {
       '/api': {
-        target: 'http://core:8081',
+        target: process.env.API_URL || 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

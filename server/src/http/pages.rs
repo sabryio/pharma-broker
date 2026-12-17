@@ -1,0 +1,28 @@
+/// The page size a list request asks for. The page number comes from the request's `page` query
+/// parameter, which `paginate` reads itself.
+#[laravel::query]
+pub struct PageQuery {
+    #[default = 20]
+    pub per_page: u64,
+}
+
+/// Rows per page, held to what one screen can use. Every list route reads its page size through
+/// this, so the cap is stated once.
+pub fn page_size(requested: u64) -> u64 {
+    requested.clamp(1, 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_size;
+
+    /// Red if the clamp is dropped or widened: a zero would ask the database for a page it cannot
+    /// fetch, and an unbounded value would put every row on one response.
+    #[test]
+    fn holds_the_page_size_between_one_and_a_hundred() {
+        assert_eq!(page_size(0), 1);
+        assert_eq!(page_size(20), 20);
+        assert_eq!(page_size(100), 100);
+        assert_eq!(page_size(500), 100);
+    }
+}

@@ -4,12 +4,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::config::AiParser;
-use crate::models::ListingKind;
+use crate::models::ReadingKind;
 
 /// What the model said, before anything else touched it.
 #[derive(Debug)]
 pub struct ModelReading {
-    pub kind: ListingKind,
+    pub kind: ReadingKind,
     pub medication_name: String,
     pub quantity: Option<String>,
     pub price: Option<Decimal>,
@@ -37,11 +37,7 @@ pub async fn read(text: &str, config: &AiParser) -> Result<ModelReading, String>
         return Err("AI_BASE_URL is not set".to_owned());
     };
 
-    let mut request = client::post(format!(
-        "{}/chat/completions",
-        base_url.trim_end_matches('/')
-    ))
-    .accept_json();
+    let mut request = client::post(format!("{}/chat/completions", base_url.trim_end_matches('/'))).accept_json();
 
     if let Some(key) = config.api_key.as_deref() {
         request = request.token(key);
@@ -73,17 +69,16 @@ pub async fn read(text: &str, config: &AiParser) -> Result<ModelReading, String>
         .ok_or_else(|| "the model's reply carried no content".to_owned())?
         .to_owned();
 
-    let reply: Reply = serde_json::from_str(&raw_output).map_err(|error| {
-        format!("the model's content was not the JSON object we asked for: {error}")
-    })?;
+    let reply: Reply = serde_json::from_str(&raw_output)
+        .map_err(|error| format!("the model's content was not the JSON object we asked for: {error}"))?;
 
     validate(reply, raw_output)
 }
 
 fn validate(reply: Reply, raw_output: String) -> Result<ModelReading, String> {
     let kind = match reply.kind.as_deref() {
-        Some("offer") => ListingKind::Offer,
-        Some("request") => ListingKind::Request,
+        Some("offer") => ReadingKind::Offer,
+        Some("request") => ReadingKind::Request,
         other => {
             return Err(format!(
                 "the model said kind {other:?}, which is neither offer nor request"
@@ -106,9 +101,7 @@ fn validate(reply: Reply, raw_output: String) -> Result<ModelReading, String> {
             match price.parse::<Decimal>() {
                 Ok(price) => Some(price),
                 Err(_) => {
-                    return Err(format!(
-                        "the model returned a price that is not a number: {price}"
-                    ));
+                    return Err(format!("the model returned a price that is not a number: {price}"));
                 }
             }
         }

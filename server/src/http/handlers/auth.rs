@@ -24,7 +24,7 @@ pub async fn login(auth: Auth<User>, Valid(form): Valid<LoginForm>) -> laravel::
         .throttle(Limit::per_minute(5))
         .await?;
 
-    Ok(Redirect::intended(crate::http::handlers::listings_page::show, ()))
+    Ok(Redirect::intended(crate::http::handlers::welcome::show, ()))
 }
 
 pub async fn logout(auth: Auth<User>) -> laravel::Result<Redirect> {

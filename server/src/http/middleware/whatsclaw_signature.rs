@@ -80,7 +80,17 @@ mod tests {
     fn rejects_a_signature_without_the_v1_prefix_or_from_another_secret() {
         let body = "{}";
 
-        assert!(!signature_matches("secret", "1", body.as_bytes(), &sign("secret", "1", body).replace("v1=", "")));
-        assert!(!signature_matches("other", "1", body.as_bytes(), &sign("secret", "1", body)));
+        assert!(!signature_matches(
+            "secret",
+            "1",
+            body.as_bytes(),
+            &sign("secret", "1", body).replace("v1=", "")
+        ));
+        assert!(!signature_matches(
+            "other",
+            "1",
+            body.as_bytes(),
+            &sign("secret", "1", body)
+        ));
     }
 }

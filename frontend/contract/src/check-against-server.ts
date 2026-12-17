@@ -1,4 +1,6 @@
-import { Listing, Message } from './contract.js'
+import { z } from 'zod'
+
+import { Offer, Request } from './contract.js'
 
 const base = process.env.SERVER_URL ?? 'http://127.0.0.1:8000'
 
@@ -12,7 +14,25 @@ async function read(path: string): Promise<unknown> {
   return response.json()
 }
 
-const listings = Listing.array().parse(await read('/api/listings'))
-const messages = Message.array().parse(await read('/api/messages'))
+const offers = await read('/api/offers?per_page=5')
+const requests = await read('/api/requests?per_page=5')
 
-console.log(`ok: ${listings.length} listing(s), ${messages.length} message(s) match the contract`)
+const page = (name: string, body: unknown, item: z.ZodTypeAny) => {
+  const parsed = z.array(item).safeParse((body as { data?: unknown }).data)
+
+  if (!parsed.success) {
+    throw new Error(`${name} rows do not match the contract: ${parsed.error.message}`)
+  }
+
+  const total = (body as { total?: unknown }).total
+
+  if (typeof total !== 'number') {
+    throw new Error(`${name} answered without a total`)
+  }
+
+  return `${parsed.data.length}/${total}`
+}
+
+console.log(
+  `ok: offers ${page('offers', offers, Offer)}, requests ${page('requests', requests, Request)}`,
+)
