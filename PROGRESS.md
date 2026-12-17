@@ -50,8 +50,13 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    `medication_aliases` (alias unique across the table, cascade from its master, so one spelling
    belongs to exactly one medication) are in, with the four procedures on the server and the
    contract: list masters, create one, list a master's aliases, attach an alias. A spelling already
-   claimed answers 409 and an unknown master answers 404. Remaining: the curation page, and reading
-   the curated name onto a message row (the alias lookup in the parser).
+   claimed answers 409 and an unknown master answers 404. What a curator does when two medications
+   share a spelling is written down in `docs/rewrite/10-medication-aliases.md`: use a more specific
+   spelling, and the design cannot express one string pointing at two medications - that is a product
+   decision, not an engineering one. The alias route now has the test that would have caught the
+   parameter bug: it asserts the aliases of the master it names and zero for another master, proved
+   red by renaming the parameter back. Remaining: the curation panel, which is mounted inside the
+   review-queue page and therefore waits for the matches module, and the alias lookup in the parser.
 5. **Priority medications** - table plus procedures. Done means: the page adds and removes them.
 6. **Weights** - table plus procedures. Done means: the matching score reads stored weights.
 7. **Matches** - matching procedures over offers/requests, match reviews, confirm/reject. Done means:

@@ -5,9 +5,7 @@ use crate::http::pages::{PageQuery, page_size};
 use crate::models::{Chat, Participant};
 
 /// The people who write the messages this shop reads.
-pub async fn participants(
-    Query(query): Query<PageQuery>,
-) -> laravel::Result<Json<Paginator<Participant>>> {
+pub async fn participants(Query(query): Query<PageQuery>) -> laravel::Result<Json<Paginator<Participant>>> {
     let people = Participant::query()
         .order_by(Participant::id.desc())
         .paginate(page_size(query.per_page))
