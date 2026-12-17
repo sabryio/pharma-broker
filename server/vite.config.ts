@@ -17,6 +17,7 @@ export default defineConfig(({ isSsrBuild }) => ({
         ignorePatterns: ['**/*.md', 'resources/views/**'],
     },
     resolve: {
+        dedupe: ['react', 'react-dom'],
         alias: {
             '@contract': fileURLToPath(new URL('../frontend/contract/src', import.meta.url)),
         },
