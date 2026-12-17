@@ -18,13 +18,17 @@ export function SeriesChart({ days }: SeriesChartProps) {
   const highest = Math.max(0, ...days.map((day) => Math.max(day.offers, day.requests)))
   const ticks = highest <= 6 ? Array.from({ length: highest + 1 }, (_, count) => count) : undefined
 
+  // A fortnight of ones drawn in a 260-pixel box is a flat line at the bottom of a mostly empty card:
+  // truthful and it looks broken. The panel shrinks to the data instead of the data filling the panel.
+  const height = highest <= 2 ? 190 : highest <= 6 ? 215 : 260
+
   const data = days.map((day) => ({
     ...day,
     label: day.date.slice(5).replace('-', '/'),
   }))
 
   return (
-    <div className="h-[260px] w-full">
+    <div className="w-full" style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
