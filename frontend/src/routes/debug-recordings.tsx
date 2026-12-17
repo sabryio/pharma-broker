@@ -587,8 +587,6 @@ function DebugRecordings() {
                   icon={Database}
                   label="Total Recordings"
                   value={stats.total}
-                  trend={12}
-                  trendLabel="vs last week"
                   color="violet"
                   sparklineData={sparklineData}
                 />
@@ -596,14 +594,12 @@ function DebugRecordings() {
                   icon={CheckCircle}
                   label="Approved"
                   value={stats.approved}
-                  trend={8}
                   color="emerald"
                 />
                 <StatsCard
                   icon={XCircle}
                   label="Rejected"
                   value={stats.rejected}
-                  trend={-5}
                   color="red"
                 />
                 <StatsCard
