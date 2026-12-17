@@ -47,8 +47,6 @@ export const Offer = z.object({
   status: z.enum(['active', 'matched', 'expired', 'withdrawn']),
   reading_id: z.number().int().nullable(),
   confidence: z.number().int().min(0).max(100),
-  group_jid: z.string(),
-  sender_phone: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 })
@@ -62,8 +60,6 @@ export const Request = z.object({
   status: z.enum(['active', 'matched', 'fulfilled', 'withdrawn']),
   reading_id: z.number().int().nullable(),
   confidence: z.number().int().min(0).max(100),
-  group_jid: z.string(),
-  sender_phone: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 })

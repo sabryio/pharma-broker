@@ -56,8 +56,6 @@ impl ParseMessage {
                     price: reading.price.clone(),
                     expiry: reading.expiry.clone(),
                     confidence: reading.confidence,
-                    group_jid: &message.group_jid,
-                    sender_phone: message.sender_phone.clone(),
                 })
                 .await?;
             }
@@ -69,8 +67,6 @@ impl ParseMessage {
                     quantity: reading.quantity.clone(),
                     target_price: reading.price.clone(),
                     confidence: reading.confidence,
-                    group_jid: &message.group_jid,
-                    sender_phone: message.sender_phone.clone(),
                 })
                 .await?;
             }

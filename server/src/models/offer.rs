@@ -26,8 +26,6 @@ pub struct Offer {
     pub status: OfferStatus,
     pub reading_id: Option<i64>,
     pub confidence: u8,
-    pub group_jid: String,
-    pub sender_phone: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
