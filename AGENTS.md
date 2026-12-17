@@ -27,6 +27,23 @@
 - Nothing half-wired: if a route, a screen or a field cannot work yet, it gets a function that says
   so, or it does not exist. A stub that pretends to work is worse than an absent one.
 
+## Types: zod owns the shape
+
+- A shape is defined once, in `frontend/contract/src/contract.ts`, as a zod schema. The TypeScript
+  type is `z.infer` of that schema and is exported beside it, so the name and the shape live in the
+  same place.
+- A hand-written `interface` that mirrors a schema is a bug, and so is the same shape declared twice
+  in two files because the second file could not see the first. Import the inferred type.
+- A page may need something narrower than the wire shape - a form's draft state, a table's view model.
+  That is fine when it is *derived* (`Pick`/`Omit` of the inferred type plus the page's own fields)
+  and the file says what it is. It is not fine when it restates the wire shape under a new name.
+- Two carve-outs, both deliberate:
+  - the discriminated unions in the legacy `schema/match-review.ts` and `schema/supervision.ts` are
+    written out rather than inferred while those screens are still to be rewritten - they are clearer
+    that way, and they are not ours to reshape until the screen moves to the contract;
+  - third-party shapes (the TanStack table column defs, the router's generated `routeTree`) are not
+    ours to infer.
+
 ## Ground truth
 
 - The whatsclaw contract documents in `docs/whatsclaw/` are the only source for whatsclaw shapes.
