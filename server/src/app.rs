@@ -16,8 +16,12 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_routing(|routing, _| {
             routing
-                .web(routes::web::routes)
-                .api(routes::api::routes)
+                .web(|route| {
+                    // The API lives in the web group because the session cookie is the credential;
+                    // it carries its own /api prefix and its own guard.
+                    routes::api::routes(route);
+                    routes::web::routes(route);
+                })
                 .channels(routes::channels::routes)
                 .routes(routes::webhooks::routes)
                 .health("/up");

@@ -10,6 +10,30 @@ import { createClient } from '@contract/client'
  */
 type Client = ReturnType<typeof createClient>
 
+/**
+ * Every request asks for JSON and carries the session cookie, and a 401 sends the person to the
+ * login page once - with the page they were on, so they land back where they were going. The login
+ * page itself never triggers this: it is served by the server, not fetched through here, so there is
+ * no loop to guard against.
+ */
+async function guardedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+
+  headers.set('accept', 'application/json')
+
+  const response = await fetch(input, { ...init, headers, credentials: 'same-origin' })
+
+  if (response.status === 401 && typeof window !== 'undefined') {
+    const here = `${window.location.pathname}${window.location.search}`
+
+    if (window.location.pathname !== '/login') {
+      window.location.assign(`/login?next=${encodeURIComponent(here)}`)
+    }
+  }
+
+  return response
+}
+
 let client: Client | null = null
 
 export function contract(): Client {
@@ -18,7 +42,7 @@ export function contract(): Client {
       import.meta.env.VITE_API_URL ||
       (typeof window === 'undefined' ? 'http://127.0.0.1:8000' : window.location.origin)
 
-    client = createClient(base)
+    client = createClient(base, { fetch: guardedFetch })
   }
 
   return client

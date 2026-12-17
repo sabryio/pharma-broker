@@ -1,8 +1,17 @@
 use laravel::testing::prelude::*;
 
+use app::models::User;
+
+/// A signed-in person: every /api route answers 401 without one, which is what makes the guard real.
+async fn signed_in() -> User {
+    User::factory().create().await.unwrap()
+}
+
 #[laravel::test]
 async fn the_api_reports_laravels_version(app: Application) {
+    let user = signed_in().await;
     app.get("/api/version")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json(json!({ "laravel": laravel::VERSION }));
@@ -10,10 +19,12 @@ async fn the_api_reports_laravels_version(app: Application) {
 
 #[laravel::test]
 async fn ai_health_names_the_absence_of_a_model(app: Application) {
+    let user = signed_in().await;
     // The point of this screen: with no model configured the list can still read every message and
     // extract nothing, so "0 errors" is not health. Red if the state stops saying no_model when
     // AI_BASE_URL is unset, which is how the test environment runs.
     app.get("/api/ai/health")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("state", "no_model")
@@ -22,12 +33,14 @@ async fn ai_health_names_the_absence_of_a_model(app: Application) {
 
 #[laravel::test]
 async fn the_alias_route_answers_the_aliases_of_the_master_it_names(app: Application) {
+    let user = signed_in().await;
     // Ids come from the server's own answers rather than being assumed: a test that hardcodes them
     // breaks the moment another case in this file creates a medication first.
     let first = app
         .post("/api/medications")
         .header("content-type", "application/json")
         .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok()
         .json()["id"]
@@ -38,6 +51,7 @@ async fn the_alias_route_answers_the_aliases_of_the_master_it_names(app: Applica
         .post("/api/medications")
         .header("content-type", "application/json")
         .body(json!({ "name": "لوسك", "form": "كبسول" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok()
         .json()["id"]
@@ -47,6 +61,7 @@ async fn the_alias_route_answers_the_aliases_of_the_master_it_names(app: Applica
     app.post("/api/medications/aliases")
         .header("content-type", "application/json")
         .body(json!({ "alias": "اوجمنتين 1جم", "master_medication_id": first }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok();
 
@@ -54,12 +69,14 @@ async fn the_alias_route_answers_the_aliases_of_the_master_it_names(app: Applica
     // rather than an error, which looks like data and is not. It also proves the route filters by
     // the master it names, since the second master has no aliases.
     app.get(format!("/api/medications/{first}/aliases"))
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1)
         .assert_json_path("data.0.alias", "اوجمنتين 1جم");
 
     app.get(format!("/api/medications/{second}/aliases"))
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 0);
@@ -67,10 +84,12 @@ async fn the_alias_route_answers_the_aliases_of_the_master_it_names(app: Applica
 
 #[laravel::test]
 async fn renaming_a_master_keeps_its_spellings_and_refuses_a_name_already_taken(app: Application) {
+    let user = signed_in().await;
     for name in ["اوجمنتين", "لوسك"] {
         app.post("/api/medications")
             .header("content-type", "application/json")
             .body(json!({ "name": name, "form": "اقراص" }).to_string())
+            .acting_as(&user)
             .await
             .assert_ok();
     }
@@ -79,6 +98,7 @@ async fn renaming_a_master_keeps_its_spellings_and_refuses_a_name_already_taken(
         app.post("/api/medications/aliases")
             .header("content-type", "application/json")
             .body(json!({ "alias": alias, "master_medication_id": master }).to_string())
+            .acting_as(&user)
             .await
             .assert_ok();
     }
@@ -88,11 +108,13 @@ async fn renaming_a_master_keeps_its_spellings_and_refuses_a_name_already_taken(
     app.patch("/api/medications/1")
         .header("content-type", "application/json")
         .body(json!({ "name": "اوجمنتين 1جم", "form": "اقراص" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("name", "اوجمنتين 1جم");
 
     app.get("/api/medications/1/aliases")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 2);
@@ -101,6 +123,7 @@ async fn renaming_a_master_keeps_its_spellings_and_refuses_a_name_already_taken(
     app.patch("/api/medications/1")
         .header("content-type", "application/json")
         .body(json!({ "name": "لوسك" }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(409);
 
@@ -109,21 +132,25 @@ async fn renaming_a_master_keeps_its_spellings_and_refuses_a_name_already_taken(
     app.patch("/api/medications/2")
         .header("content-type", "application/json")
         .body(json!({ "name": "لوسك شراب" }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(409);
 
     app.patch("/api/medications/99")
         .header("content-type", "application/json")
         .body(json!({ "name": "كونجستال" }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(404);
 }
 
 #[laravel::test]
 async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(app: Application) {
+    let user = signed_in().await;
     app.post("/api/medications")
         .header("content-type", "application/json")
         .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok();
 
@@ -131,6 +158,7 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
     app.post("/api/priority-medications")
         .header("content-type", "application/json")
         .body(json!({ "master_medication_id": 1 }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("active_from", serde_json::Value::Null);
@@ -138,16 +166,19 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
     app.post("/api/medications")
         .header("content-type", "application/json")
         .body(json!({ "name": "لوسك", "form": "كبسول" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok();
 
     app.post("/api/priority-medications")
         .header("content-type", "application/json")
         .body(json!({ "master_medication_id": 2, "active_from": "2026-12-01T00:00:00Z" }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok();
 
     app.get("/api/priority-medications")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 2)
@@ -159,20 +190,26 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
     app.post("/api/priority-medications")
         .header("content-type", "application/json")
         .body(json!({ "master_medication_id": 1 }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(409);
 
     app.post("/api/priority-medications")
         .header("content-type", "application/json")
         .body(json!({ "master_medication_id": 99 }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(404);
 
     // Red if the route's parameter stops naming the model: the framework would answer an empty page
     // rather than an error, and the row would stay prioritised.
-    app.delete("/api/priority-medications/1").await.assert_ok();
+    app.delete("/api/priority-medications/1")
+        .acting_as(&user)
+        .await
+        .assert_ok();
 
     app.get("/api/priority-medications")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1);
@@ -180,14 +217,16 @@ async fn a_prioritised_medication_is_prioritised_once_and_says_when_it_started(a
 
 #[laravel::test]
 async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: Application) {
+    let user = signed_in().await;
     // The route's parameter is named for the model, which is the trap this catches: as {weight} the
     // framework answers "the route has no match_weight parameter" instead of updating anything.
-    let weights = app.get("/api/weights").await.assert_ok().json();
+    let weights = app.get("/api/weights").acting_as(&user).await.assert_ok().json();
     let first = weights["data"][0]["id"].as_i64().unwrap();
 
     app.patch(format!("/api/weights/{first}"))
         .header("content-type", "application/json")
         .body(json!({ "weight": 55 }).to_string())
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("weight", 55);
@@ -196,10 +235,12 @@ async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: A
     app.patch(format!("/api/weights/{first}"))
         .header("content-type", "application/json")
         .body(json!({ "weight": 140 }).to_string())
+        .acting_as(&user)
         .await
         .assert_status(422);
 
     app.get("/api/weights")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("data.0.weight", 55);
@@ -207,17 +248,84 @@ async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: A
 
 #[laravel::test]
 async fn each_list_narrows_by_its_own_statuses_and_refuses_another_lists(app: Application) {
+    let user = signed_in().await;
     // A request is never `expired` and an offer is never `fulfilled`: the two enums differ, and a
     // filter that quietly accepts the other list's word would answer a page of nothing.
-    app.get("/api/offers?status=active").await.assert_ok();
-    app.get("/api/offers?status=expired").await.assert_ok();
-    app.get("/api/offers?status=fulfilled").await.assert_status(422);
+    app.get("/api/offers?status=active").acting_as(&user).await.assert_ok();
+    app.get("/api/offers?status=expired").acting_as(&user).await.assert_ok();
+    app.get("/api/offers?status=fulfilled")
+        .acting_as(&user)
+        .await
+        .assert_status(422);
 
-    app.get("/api/requests?status=active").await.assert_ok();
-    app.get("/api/requests?status=fulfilled").await.assert_ok();
-    app.get("/api/requests?status=expired").await.assert_status(422);
+    app.get("/api/requests?status=active")
+        .acting_as(&user)
+        .await
+        .assert_ok();
+    app.get("/api/requests?status=fulfilled")
+        .acting_as(&user)
+        .await
+        .assert_ok();
+    app.get("/api/requests?status=expired")
+        .acting_as(&user)
+        .await
+        .assert_status(422);
 
     // `all` narrows nothing, which is what the page asks for when no chip is chosen.
-    app.get("/api/offers?status=all").await.assert_ok();
-    app.get("/api/requests").await.assert_ok();
+    app.get("/api/offers?status=all").acting_as(&user).await.assert_ok();
+    app.get("/api/requests").acting_as(&user).await.assert_ok();
+}
+
+/// Every path the app declares, read from the contract rather than from a list kept by hand.
+fn declared_api_routes() -> Vec<(String, String)> {
+    const CONTRACT: &str = include_str!("../../frontend/contract/src/contract.ts");
+
+    CONTRACT
+        .lines()
+        .filter(|line| line.contains("path: '/api/"))
+        .filter_map(|line| {
+            let method = line.split("method: '").nth(1)?.split('\'').next()?.to_owned();
+            let path = line.split("path: '").nth(1)?.split('\'').next()?.to_owned();
+
+            Some((method, path))
+        })
+        .collect()
+}
+
+#[laravel::test]
+async fn every_api_route_answers_401_without_a_session(app: Application) {
+    let routes = declared_api_routes();
+
+    // A guard over an empty set would be green and meaningless.
+    assert!(routes.len() >= 20, "the contract declares only {} routes", routes.len());
+
+    let mut unguarded = Vec::new();
+
+    for (method, path) in routes {
+        // A path parameter becomes a plausible id; the guard answers before the route ever looks.
+        let url = path
+            .split('/')
+            .map(|segment| if segment.starts_with('{') { "1" } else { segment })
+            .collect::<Vec<_>>()
+            .join("/");
+
+        // A browser that expects JSON gets 401; a browser that does not gets sent to the login page.
+        // The app's own client always asks for JSON, so that is the case worth pinning.
+        let response = match method.as_str() {
+            "GET" => app.get(url.as_str()).header("accept", "application/json").await,
+            "POST" => app.post(url.as_str()).header("accept", "application/json").await,
+            "PATCH" => app.patch(url.as_str()).header("accept", "application/json").await,
+            "DELETE" => app.delete(url.as_str()).header("accept", "application/json").await,
+            other => panic!("the contract declares {other} {url}, which this test does not call"),
+        };
+
+        if response.status() != 401 {
+            unguarded.push(format!("{method} {url} answered {}", response.status()));
+        }
+    }
+
+    assert!(
+        unguarded.is_empty(),
+        "these routes answer without a session: {unguarded:#?}"
+    );
 }

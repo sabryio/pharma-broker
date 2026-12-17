@@ -1,5 +1,13 @@
 use hmac::{Hmac, Mac};
 use laravel::Application;
+
+use app::models::User;
+
+/// A signed-in person: the /api routes answer 401 without one. The webhook does not need one - it
+/// carries its own signature.
+async fn signed_in() -> User {
+    User::factory().create().await.unwrap()
+}
 use laravel::testing::prelude::*;
 use sha2::Sha256;
 
@@ -59,6 +67,7 @@ async fn wait_for_count(table: &str, expected: u64) {
 
 #[laravel::test]
 async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
+    let user = signed_in().await;
     let body = delivery("wamid-1", "متوفر اوجمنتين 20 علبه سعر 95");
 
     app.post("/webhooks/whatsclaw")
@@ -81,6 +90,7 @@ async fn a_signed_delivery_is_stored_and_read_into_an_offer(app: Application) {
     // The list says the message has been read, computed from the reading rather than stored.
     // Red if the flag stops being derived: it would come back false for a message with a reading.
     app.get("/api/messages")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("data.0.processed", true);
@@ -158,6 +168,7 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
 
 #[laravel::test]
 async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
+    let user = signed_in().await;
     let body = delivery("wamid-9", "متوفر اوجمنتين 20 علبه سعر 95");
 
     app.post("/webhooks/whatsclaw")
@@ -171,7 +182,7 @@ async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
     wait_for_count("offers", 1).await;
 
     // Red if the guard goes: the post would be deleted out from under the offer it produced.
-    app.delete("/api/messages/1").await.assert_status(409);
+    app.delete("/api/messages/1").acting_as(&user).await.assert_status(409);
 
     let messages: u64 = laravel::db::table("messages").count().await.unwrap();
 
@@ -180,6 +191,7 @@ async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
 
 #[laravel::test]
 async fn a_message_nothing_depends_on_is_deleted(app: Application) {
+    let user = signed_in().await;
     let body = delivery("wamid-10", "ازيك يا دكتور عامل ايه");
 
     app.post("/webhooks/whatsclaw")
@@ -193,7 +205,7 @@ async fn a_message_nothing_depends_on_is_deleted(app: Application) {
     // Let the queued reading finish, so the delete is not racing it.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
 
-    app.delete("/api/messages/1").await.assert_ok();
+    app.delete("/api/messages/1").acting_as(&user).await.assert_ok();
 
     let messages: u64 = laravel::db::table("messages").count().await.unwrap();
 
@@ -202,6 +214,7 @@ async fn a_message_nothing_depends_on_is_deleted(app: Application) {
 
 #[laravel::test]
 async fn the_list_narrows_to_what_was_searched_for(app: Application) {
+    let user = signed_in().await;
     for (id, text) in [
         ("wamid-20", "متوفر اوجمنتين 20 علبه AMOX"),
         ("wamid-21", "ازيك يا دكتور CONGESTAL"),
@@ -221,12 +234,14 @@ async fn the_list_narrows_to_what_was_searched_for(app: Application) {
 
     // Red if the search filter is dropped: both rows would come back.
     app.get("/api/messages?search=AMOX")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1)
         .assert_json(json!({ "total": 1 }));
 
     app.get("/api/messages")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 2);
@@ -234,6 +249,7 @@ async fn the_list_narrows_to_what_was_searched_for(app: Application) {
 
 #[laravel::test]
 async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
+    let user = signed_in().await;
     for (id, text) in [
         ("wamid-30", "متوفر اوجمنتين 20 علبه"),
         ("wamid-31", "محتاج كونجستال 20 قرص"),
@@ -262,21 +278,25 @@ async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
 
     // Red if the status filter stops reading the readings: both pages would return both rows.
     app.get("/api/messages?status=processed")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1);
 
     app.get("/api/messages?status=unprocessed")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1);
 
     app.get("/api/messages?status=error")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 0);
 
     app.get("/api/messages")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 2);
@@ -319,6 +339,7 @@ async fn the_same_person_in_two_groups_is_one_participant_and_two_chats(app: App
 
 #[laravel::test]
 async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Application) {
+    let user = signed_in().await;
     for (id, text) in [
         ("wamid-offer", "متوفر اوجمنتين 20 علبه سعر 95"),
         ("wamid-request", "محتاج اوجمنتين 5 علب"),
@@ -338,6 +359,7 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
     wait_for_count("requests", 1).await;
 
     app.post("/api/matches/run")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("added", 1);
@@ -345,6 +367,7 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
     // Red if the matcher stops skipping a pair it already wrote: the second run would add the same
     // pair again and the queue would grow a duplicate on every push.
     app.post("/api/matches/run")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("added", 0);
@@ -355,6 +378,7 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
 
     // Red if the list stops carrying the sides: the reviewer would see a score with nothing to judge.
     app.get("/api/matches")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1)
@@ -366,12 +390,14 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
 
     // Red if the status stops being validated or reviewed_at stops coming from the database.
     app.patch("/api/matches/1")
+        .acting_as(&user)
         .header("content-type", "application/json")
         .body(json!({ "status": "nonsense" }).to_string())
         .await
         .assert_status(422);
 
     app.patch("/api/matches/1")
+        .acting_as(&user)
         .header("content-type", "application/json")
         .body(json!({ "status": "confirmed", "notes": "متطابق" }).to_string())
         .await
@@ -381,11 +407,13 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
     // Red if the status filter stops being applied: the confirmed match would still be in the queue
     // the reviewer is working through.
     app.get("/api/matches?status=pending")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 0);
 
     app.get("/api/matches?status=confirmed")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_count_at("data", 1);
@@ -401,10 +429,12 @@ async fn the_matcher_pairs_each_offer_once_and_carries_both_sides(app: Applicati
 
 #[laravel::test]
 async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: Application) {
+    let user = signed_in().await;
     // The shop curates one medication and one spelling of it: posts write "اوجمنتين 1جم", the master
     // is "اوجمنتين".
     let master = app
         .post("/api/medications")
+        .acting_as(&user)
         .header("content-type", "application/json")
         .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
         .await
@@ -414,6 +444,7 @@ async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: A
         .unwrap();
 
     app.post("/api/medications/aliases")
+        .acting_as(&user)
         .header("content-type", "application/json")
         .body(json!({ "alias": "اوجمنتين 1جم", "master_medication_id": master }).to_string())
         .await
@@ -440,12 +471,14 @@ async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: A
     // Red if the matcher goes back to comparing names as strings: the two sides are written
     // differently, so nothing would pair. This is the case that makes the curation work count.
     app.post("/api/matches/run")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("added", 1);
 
     // 80 for the same medication plus 20 because the offer asks 95 for a request that will pay 100.
     app.get("/api/matches")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("data.0.score", 100)
@@ -454,8 +487,10 @@ async fn the_matcher_resolves_a_spelling_to_its_medication_before_scoring(app: A
 
 #[laravel::test]
 async fn two_different_curated_medications_never_pair(app: Application) {
+    let user = signed_in().await;
     for name in ["اوجمنتين", "لوسك"] {
         app.post("/api/medications")
+            .acting_as(&user)
             .header("content-type", "application/json")
             .body(json!({ "name": name }).to_string())
             .await
@@ -482,6 +517,7 @@ async fn two_different_curated_medications_never_pair(app: Application) {
 
     // Red if resolution ever collapses two curated medications into one.
     app.post("/api/matches/run")
+        .acting_as(&user)
         .await
         .assert_ok()
         .assert_json_path("added", 0);
