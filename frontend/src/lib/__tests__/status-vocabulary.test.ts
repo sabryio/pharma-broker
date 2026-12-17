@@ -22,8 +22,15 @@ function chipsOf(page: string): string[] {
 
 describe('the status vocabulary', () => {
   it('offers a chip for every status the server can answer, and nothing else', () => {
-    expect(OFFER_FILTERS.map((choice) => choice.value)).toEqual(['all', ...OFFER_STATUSES])
-    expect(REQUEST_FILTERS.map((choice) => choice.value)).toEqual(['all', ...REQUEST_STATUSES])
+    expect(OFFER_FILTERS.map((choice) => choice.value)).toEqual(OFFER_STATUSES)
+    expect(REQUEST_FILTERS.map((choice) => choice.value)).toEqual(REQUEST_STATUSES)
+  })
+
+  it('keeps "all" out of the chip row, because it is not a status', () => {
+    // Red if "All" returns as a peer of the statuses: beside Active and Matched it reads as one of
+    // them, and at chip size the word renders as "AI" - which this app uses to mean something else.
+    expect(OFFER_FILTERS.some((choice) => choice.value === ('all' as never))).toBe(false)
+    expect(REQUEST_FILTERS.some((choice) => choice.value === ('all' as never))).toBe(false)
   })
 
   it('names a status in words, never the server code', () => {

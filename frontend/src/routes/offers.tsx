@@ -161,6 +161,19 @@ function Offers() {
 
         {/* Filters */}
         <div className="flex items-center gap-3">
+          {status === 'all' ? (
+            <span className="px-1 text-sm text-muted-foreground">All statuses</span>
+          ) : (
+            <button
+              onClick={() => {
+                setStatus('all')
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }}
+              className="px-3 py-2 rounded-lg bg-secondary text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Show all statuses
+            </button>
+          )}
           {OFFER_FILTERS.map((choice) => (
             <button
               key={choice.value}

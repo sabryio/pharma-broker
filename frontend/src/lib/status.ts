@@ -24,11 +24,16 @@ export const OFFER_STATUSES: OfferStatus[] = ['active', 'matched', 'expired', 'w
 /** The statuses a request can be in. A request is never `expired`; an offer is never `fulfilled`. */
 export const REQUEST_STATUSES: RequestStatus[] = ['active', 'matched', 'fulfilled', 'withdrawn']
 
+/**
+ * The chips a screen offers: one per status, and nothing else.
+ *
+ * "All" is deliberately not one of them. It is not a status, and sitting beside Active and Matched as
+ * a peer it read as though it were - at this size "All" even renders as "AI", which in this app is a
+ * word that means something else entirely. Clearing the filter is its own control, to the left of the
+ * row, and the row says which scope it is in when nothing is chosen.
+ */
 function choices<Status extends string>(statuses: Status[]): StatusChoice<Status>[] {
-  return [
-    { value: 'all', label: 'All' },
-    ...statuses.map((status) => ({ value: status, label: statusLabel(status) })),
-  ]
+  return statuses.map((status) => ({ value: status, label: statusLabel(status) }))
 }
 
 export const OFFER_FILTERS = choices(OFFER_STATUSES)
