@@ -13,6 +13,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.timestamps();
 
             table.index(["status", "created_at"]);
+            // One post is one offer, however many times the reader is dispatched for it.
+            table.unique(["message_id"]);
         })
         .await
 }

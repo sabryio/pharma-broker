@@ -544,7 +544,6 @@ async fn enqueue_inbox(delivery_id: &str, body: &str, state: &str, claimed_at: O
     .unwrap();
 }
 
-
 #[laravel::test]
 async fn a_delivery_older_than_the_window_is_refused(app: Application) {
     let body = delivery("wamid-30", "متوفر اوجمنتين 20 علبه سعر 95");
@@ -614,6 +613,167 @@ async fn a_claimed_delivery_is_not_taken_while_the_claim_is_live(app: Applicatio
     assert_eq!(taken, 0, "a live claim must not be taken back");
     let messages: u64 = laravel::db::table("messages").count().await.unwrap();
     assert_eq!(messages, 0);
+}
+
+/// A claim that expired is not an attempt that failed.
+///
+/// A worker that died, or a box that was busy, gave no answer about the message - so giving the row
+/// back must leave its retry budget alone. Red if expiry spends an attempt: three unlucky sweeps would
+/// retire a post that was never actually tried.
+#[laravel::test]
+async fn an_expired_claim_is_given_back_without_spending_an_attempt(app: Application) {
+    let _ = &app;
+    let body = delivery("wamid-120", "متوفر اوجمنتين 20 علبه سعر 95");
+    let stale = timestamp_now().parse::<i64>().unwrap_or(0) - 600;
+
+    enqueue_inbox("wamid-120-delivery", &body, "processing", Some(stale)).await;
+
+    // One attempt already spent on an earlier real failure.
+    laravel::db::transaction(async |tx| {
+        tx.query(laravel::db::AssertSqlSafe(
+            "update webhook_inbox set attempts = 1 where delivery_id = 'wamid-120-delivery'".to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let taken = app::http::handlers::whatsclaw_webhooks::sweep().await.unwrap();
+
+    assert_eq!(taken, 1, "an abandoned claim is due again");
+
+    let (state, attempts): (String, i64) = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe(
+                "select state, attempts from webhook_inbox where delivery_id = 'wamid-120-delivery'".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        let row = rows.first().expect("the row is still there");
+
+        Ok((row.try_get::<String>("state")?, row.try_get::<i64>("attempts")?))
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(attempts, 1, "expiry is not a failure, so it must not spend an attempt");
+    assert_ne!(state, "processing", "the row was taken back from the dead worker");
+}
+
+/// A delivery that fails says so, and says which path it took.
+///
+/// The row is the only place a person can see why a message was never read, so the state and the
+/// reason both have to be there. Red if a failure is recorded as done, or the reason is dropped.
+#[laravel::test]
+async fn a_failing_delivery_is_recorded_as_failed_with_the_reason_it_took(app: Application) {
+    let _ = &app;
+
+    // A stored body that is not a delivery at all: the work cannot even start, which is the path this
+    // case names.
+    enqueue_inbox("wamid-121-delivery", "{ not a delivery", "stored", None).await;
+
+    // The helper writes its rows with one attempt already spent; this case is about the one the
+    // failure itself spends, so the count starts from zero.
+    laravel::db::transaction(async |tx| {
+        tx.query(laravel::db::AssertSqlSafe(
+            "update webhook_inbox set attempts = 0 where delivery_id = 'wamid-121-delivery'".to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    let taken = app::http::handlers::whatsclaw_webhooks::sweep().await.unwrap();
+    assert_eq!(taken, 1);
+
+    let (state, attempts, error): (String, i64, Option<String>) = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe(
+                "select state, attempts, error from webhook_inbox where delivery_id = 'wamid-121-delivery'".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        let row = rows.first().expect("the row is still there");
+
+        Ok((
+            row.try_get::<String>("state")?,
+            row.try_get::<i64>("attempts")?,
+            row.try_get::<Option<String>>("error")?,
+        ))
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        state, "failed",
+        "a delivery that could not be worked is failed, not done"
+    );
+    assert_eq!(attempts, 1, "a failure that came back with a reason spends one attempt");
+    assert!(
+        error.unwrap_or_default().contains("not a delivery"),
+        "the reason names the path the row took"
+    );
+}
+
+/// One post is one reading, one offer, and the database is what says so.
+///
+/// The reader's own check is a read, and two workers can both pass it. This case pins the rule
+/// underneath: a second reading for the same message cannot be written at all. Red if the unique
+/// index is dropped - the second insert would succeed and the shop would see one post twice.
+#[laravel::test]
+async fn a_second_reading_for_one_message_cannot_be_written(app: Application) {
+    let _model = model_reads(&[(
+        "اوجمنتين",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+    )]);
+
+    let body = delivery("wamid-122", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    let message_id = message_ids().await[0];
+
+    let second = laravel::db::transaction(async |tx| {
+        tx.query(laravel::db::AssertSqlSafe(
+            "insert into message_readings (message_id, source, prompt_version, created_at, updated_at) \
+             values (?, 'model', 'v1', '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ))
+        .bind(message_id)
+        .statement()
+        .await
+    })
+    .await;
+
+    assert!(
+        second.is_err(),
+        "the table must refuse a second reading for one message"
+    );
+
+    // And dispatching the reader again changes nothing.
+    let _ = (app::jobs::ParseMessage { message_id }).dispatch().await;
+
+    let readings: u64 = laravel::db::table("message_readings").count().await.unwrap();
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+
+    assert_eq!(readings, 1);
+    assert_eq!(offers, 1);
 }
 
 #[laravel::test]

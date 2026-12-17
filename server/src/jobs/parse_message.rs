@@ -80,45 +80,88 @@ impl ParseMessage {
             }
         };
 
-        let stored = create!(MessageReading {
-            message_id: message.id,
-            source: crate::models::ReadingSource::Model,
-            model: reading.model.clone(),
-            prompt_version: &reading.prompt_version,
-            raw_output: reading.raw_output.clone(),
-            kind: Some(reading.kind),
-            medication_name: Some(reading.medication_name.clone()),
-            concentration: reading.concentration.clone(),
-            confidence: Some(reading.confidence),
-            error: None,
-        })
-        .await?;
+        // The guard above is a read, and a read cannot stop a second worker that read before the
+        // first one committed. The unique index on message_id can, and losing that race is not an
+        // error to report: the post has been read, by somebody, and this worker has nothing to add.
+        let stored = match create_reading(&message, &reading).await {
+            Ok(stored) => stored,
+            Err(error) => {
+                if MessageReading::query()
+                    .filter(MessageReading::message_id.eq(message.id))
+                    .exists()
+                    .await?
+                {
+                    return Ok(());
+                }
 
-        match reading.kind {
-            ReadingKind::Offer => {
-                create!(Offer {
-                    message_id: message.id,
-                    reading_id: Some(stored.id),
-                    medication_name: &reading.medication_name,
-                    concentration: reading.concentration.clone(),
-                    confidence: reading.confidence,
-                })
-                .await?;
+                return Err(error);
             }
-            ReadingKind::Request => {
-                create!(Request {
-                    message_id: message.id,
-                    reading_id: Some(stored.id),
-                    medication_name: &reading.medication_name,
-                    concentration: reading.concentration.clone(),
-                    confidence: reading.confidence,
-                })
-                .await?;
+        };
+
+        // The listing is written on the side the model chose, and a second worker that lost the
+        // reading race above can still arrive here: the unique index on message_id is what stops the
+        // shop seeing one post twice, and the loser leaves quietly.
+        let listed = match reading.kind {
+            ReadingKind::Offer => create!(Offer {
+                message_id: message.id,
+                reading_id: Some(stored.id),
+                medication_name: &reading.medication_name,
+                concentration: reading.concentration.clone(),
+                confidence: reading.confidence,
+            })
+            .await
+            .map(|_| ()),
+            ReadingKind::Request => create!(Request {
+                message_id: message.id,
+                reading_id: Some(stored.id),
+                medication_name: &reading.medication_name,
+                concentration: reading.concentration.clone(),
+                confidence: reading.confidence,
+            })
+            .await
+            .map(|_| ()),
+        };
+
+        if let Err(error) = listed {
+            let already = match reading.kind {
+                ReadingKind::Offer => Offer::query().filter(Offer::message_id.eq(message.id)).exists().await?,
+                ReadingKind::Request => {
+                    Request::query()
+                        .filter(Request::message_id.eq(message.id))
+                        .exists()
+                        .await?
+                }
+            };
+
+            if already {
+                return Ok(());
             }
+
+            return Err(error);
         }
 
         Ok(())
     }
+}
+
+/// The reading row for one message, as the model gave it.
+async fn create_reading(
+    message: &Message,
+    reading: &crate::actions::read_message::Reading,
+) -> laravel::Result<MessageReading> {
+    create!(MessageReading {
+        message_id: message.id,
+        source: crate::models::ReadingSource::Model,
+        model: reading.model.clone(),
+        prompt_version: &reading.prompt_version,
+        raw_output: reading.raw_output.clone(),
+        kind: Some(reading.kind),
+        medication_name: Some(reading.medication_name.clone()),
+        concentration: reading.concentration.clone(),
+        confidence: Some(reading.confidence),
+        error: None,
+    })
+    .await
 }
 
 /// How long a copy may still join an earlier post. The same twelve hours the ingest uses: the window

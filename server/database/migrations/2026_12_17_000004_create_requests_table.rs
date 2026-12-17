@@ -13,6 +13,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.timestamps();
 
             table.index(["status", "created_at"]);
+            table.unique(["message_id"]);
         })
         .await
 }
