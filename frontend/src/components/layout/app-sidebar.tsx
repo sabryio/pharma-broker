@@ -3,7 +3,6 @@ import { Link, useLocation } from '@tanstack/react-router'
 import {
   Activity,
   ArrowRightLeft,
-  BarChart3,
   Bot,
   Brain,
   Bug,
@@ -16,7 +15,6 @@ import {
   LayoutDashboard,
   MessageSquareText,
   Pill,
-  Settings,
   Sparkles,
   Users,
 } from 'lucide-react'
@@ -35,9 +33,7 @@ const navItems = [
   { title: 'Groups', icon: Users, path: '/groups' },
   { title: 'Priority Meds', icon: Flame, path: '/priority-medications' },
   { title: 'Audit', icon: ClipboardList, path: '/audit' },
-  { title: 'Analytics', icon: BarChart3, path: '/analytics' },
   { title: 'Debug', icon: Bug, path: '/debug-recordings' },
-  { title: 'Settings', icon: Settings, path: '/settings' },
 ]
 
 export function AppSidebar() {
