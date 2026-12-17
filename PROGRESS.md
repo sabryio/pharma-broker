@@ -29,9 +29,16 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    search (body, peer, chat) and sorts by time, and every row says whether it has been read
    (`processed`, computed from the reading that exists, never stored) and why a reading failed
    (`reading_error`). The Status column is back, now showing a value the server computed. Still
-   open: filtering by status and by date (the model query builder here has no join or exists, and
-   its timestamp columns will not take a string), mark-processed (which has no meaning now that the
-   flag is derived), and the failed-message list. The Status column is hidden rather than filled with
+   open, with the decision made:
+   - **Status and date filters, and the failed-message list**: use raw SQL (`connection.query(..)`
+     with `try_get`), because this framework's model query builder has no join, no exists, and will
+     not compare a timestamp column against a string. The definition of "processed" lives in ONE
+     place - one SQL expression - and the derived flag on the list rows reads it too, so the list
+     itself moves to the same raw path. No stored flag, and no second definition inside the query.
+   - **Mark-processed is removed, not pending**: a flag derived from a reading has nothing to mark.
+     Removing it touches four files (the api function, its two hooks with their optimistic-update
+     paths, the action-bar entry and the page's handler); it is the first thing the next slice does,
+     because a half-removed button is worse than either state. The Status column is hidden rather than filled with
    "unknown" until that flag exists.
 2. **AI health** - `GET /api/ai/health` from the existing parser seam. Done means: the AI Health page
    shows the model's state instead of an error.
