@@ -51,13 +51,17 @@ pub async fn record(actor: Option<i64>, action: &str, subject_type: &str, subjec
 /// The name is joined here rather than looked up per row on the screen: a supervision list that has to
 /// ask again for every line is the reason such a list ends up showing ids.
 pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
-    let sql =
+    // One named number, so changing the feed's length is one edit rather than a literal in a query.
+    const RECENT: usize = 200;
+
+    let sql = format!(
         "select a.id, a.actor_id, u.name as actor_name, a.action, a.subject_type, a.subject_id, a.detail, a.created_at
          from audit_events a left join users u on u.id = a.actor_id
-         order by a.id desc limit 200";
+         order by a.id desc limit {RECENT}"
+    );
 
     let events = laravel::db::transaction(async |tx| {
-        let rows = tx.query(laravel::db::AssertSqlSafe(sql)).select().await?;
+        let rows = tx.query(laravel::db::AssertSqlSafe(sql.clone())).select().await?;
 
         rows.iter()
             .map(|row| {

@@ -90,7 +90,7 @@ pub async fn rename_master(
 
     laravel::db::transaction(async |tx| {
         let mut query = tx.query(laravel::db::AssertSqlSafe(
-            "update master_medications set name = ?, form = ?, updated_at = current_timestamp where id = ?",
+            "update master_medications set name = ?, form = ?, updated_at = ? where id = ?",
         ));
 
         query = query.bind(name.to_owned());
@@ -100,7 +100,9 @@ pub async fn rename_master(
             None => query.bind(Option::<String>::None),
         };
 
-        query.bind(id).statement().await?;
+        // The app's clock with its zone: a zone-less text is read as local time by the browser, so a
+        // rename made at 18:38 in Cairo would show as 16:38 the moment a screen reads this column.
+        query.bind(laravel::now().timestamp()).bind(id).statement().await?;
 
         Ok(())
     })

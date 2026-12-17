@@ -90,7 +90,7 @@ pub async fn store(Valid(form): Valid<PriorityForm>) -> laravel::Result<Json<ser
     // nothing at all, which is the row that means "always prioritised".
     laravel::db::transaction(async |tx| {
         let mut query = tx.query(laravel::db::AssertSqlSafe(
-            "insert into priority_medications (master_medication_id, active_from, created_at, updated_at) values (?, ?, current_timestamp, current_timestamp)",
+            "insert into priority_medications (master_medication_id, active_from, created_at, updated_at) values (?, ?, ?, ?)",
         ));
 
         query = query.bind(id);
@@ -100,7 +100,11 @@ pub async fn store(Valid(form): Valid<PriorityForm>) -> laravel::Result<Json<ser
             None => query.bind(Option::<String>::None),
         };
 
-        query.statement().await?;
+        // The app's clock with its zone, for the same reason as everywhere else: `current_timestamp`
+        // writes a zone-less text that a browser reads as local time.
+        let at = laravel::now().timestamp();
+
+        query.bind(at).bind(at).statement().await?;
 
         Ok(())
     })

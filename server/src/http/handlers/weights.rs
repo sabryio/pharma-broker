@@ -30,9 +30,11 @@ pub async fn update(weight: MatchWeight, Valid(form): Valid<WeightForm>) -> lara
 
     laravel::db::transaction(async |tx| {
         tx.query(laravel::db::AssertSqlSafe(
-            "update match_weights set weight = ?, updated_at = current_timestamp where id = ?",
+            "update match_weights set weight = ?, updated_at = ? where id = ?",
         ))
         .bind(value)
+        // The app's clock with its zone, for the same reason as everywhere else.
+        .bind(laravel::now().timestamp())
         .bind(id)
         .statement()
         .await?;

@@ -423,3 +423,94 @@ fn the_route_scan_sees_a_registration_written_across_lines() {
         ]
     );
 }
+
+/// Every column that stores a moment carries its zone.
+///
+/// `current_timestamp` writes a zone-less "2026-12-17 16:38:17", and a browser reads that as local
+/// time - so a decision or a rename made at 18:38 in Cairo showed as 16:38. This case walks the
+/// columns the app writes through its own routes and asserts each stored text ends with `Z` or
+/// `+00:00`. Red if any of them goes back to `current_timestamp`.
+#[laravel::test]
+async fn every_stored_moment_carries_its_zone(app: Application) {
+    let user = signed_in().await;
+
+    fn carries_a_zone(value: &str) -> bool {
+        value.ends_with('Z') || value.contains("+00:00")
+    }
+
+    let master = app
+        .post("/api/medications")
+        .header("content-type", "application/json")
+        .body(json!({ "name": "اوجمنتين", "form": "اقراص" }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .json()["id"]
+        .as_i64()
+        .unwrap();
+
+    // curation: a rename touches master_medications.updated_at
+    app.patch(format!("/api/medications/{master}").as_str())
+        .header("content-type", "application/json")
+        .body(json!({ "name": "اوجمنتين 1جم", "form": "اقراص" }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    let renamed_at: Option<String> = laravel::db::table("master_medications")
+        .filter(laravel::db::col("id").eq(master))
+        .value("updated_at")
+        .await
+        .unwrap();
+
+    let renamed_at = renamed_at.expect("updated_at");
+
+    assert!(
+        carries_a_zone(&renamed_at),
+        "master_medications.updated_at carries no zone: {renamed_at}"
+    );
+
+    // priority medications: the insert writes both columns
+    app.post("/api/priority-medications")
+        .header("content-type", "application/json")
+        .body(json!({ "master_medication_id": master }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    for column in ["created_at", "updated_at"] {
+        let stored: Option<String> = laravel::db::table("priority_medications").value(column).await.unwrap();
+
+        let stored = stored.expect(column);
+
+        assert!(
+            carries_a_zone(&stored),
+            "priority_medications.{column} carries no zone: {stored}"
+        );
+    }
+
+    // weights: the update writes updated_at
+    let weight = app.get("/api/weights").acting_as(&user).await.assert_ok().json()["data"][0]["id"]
+        .as_i64()
+        .unwrap();
+
+    app.patch(format!("/api/weights/{weight}").as_str())
+        .header("content-type", "application/json")
+        .body(json!({ "weight": 70 }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    let weighed_at: Option<String> = laravel::db::table("match_weights")
+        .filter(laravel::db::col("id").eq(weight))
+        .value("updated_at")
+        .await
+        .unwrap();
+
+    let weighed_at = weighed_at.expect("updated_at");
+
+    assert!(
+        carries_a_zone(&weighed_at),
+        "match_weights.updated_at carries no zone: {weighed_at}"
+    );
+}
