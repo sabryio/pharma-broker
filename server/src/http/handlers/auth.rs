@@ -16,7 +16,10 @@ pub struct LoginForm {
 
 #[laravel::auth::page(login)]
 pub async fn show() -> impl IntoResponse {
-    view("auth.login", data! { error => "" })
+    // No `error` in the data: the message comes from the framework's failed-attempt flash, which the
+    // template reads with error("email"). Passing an empty string here is what made the branch
+    // unreachable, so a wrong password returned a blank form with no explanation.
+    view("auth.login", data! {})
 }
 
 pub async fn login(auth: Auth<User>, Valid(form): Valid<LoginForm>) -> laravel::Result<Redirect> {

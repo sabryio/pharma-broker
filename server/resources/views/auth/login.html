@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>تسجيل الدخول · PharmaBroker</title>
+        <title>Sign in · PharmaBroker</title>
         <style>
             body {
                 margin: 0;
@@ -52,19 +52,24 @@
     </head>
     <body>
         <main>
-            <h1>تسجيل الدخول</h1>
-            {% if error %}<p class="error">{{ error }}</p>{% endif %}
+            <h1>Sign in</h1>
+            {# The framework redirects a failed attempt back here with the message on the email field:
+               "These credentials do not match our records." for a wrong password and for an unknown
+               address alike, so this page cannot be used to find out which addresses exist. #}
+            {% if error("email") %}<p class="error">{{ error("email") }}</p>{% endif %}
             <form method="POST" action="/login">
                 {{ csrf_field() }}
                 <label>
-                    البريد الإلكتروني
-                    <input type="email" name="email" required autofocus />
+                    Email
+                    {# Kept from the refused attempt: retyping the address you just typed is how people
+                       end up on the phone to the shop. #}
+                    <input type="email" name="email" value="{{ old("email") }}" required autofocus />
                 </label>
                 <label>
-                    كلمة المرور
+                    Password
                     <input type="password" name="password" required />
                 </label>
-                <button type="submit">دخول</button>
+                <button type="submit">Sign in</button>
             </form>
         </main>
     </body>

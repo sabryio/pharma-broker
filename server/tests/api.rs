@@ -400,6 +400,83 @@ async fn a_wrong_password_and_an_unknown_address_answer_the_same_thing(app: Appl
     );
 }
 
+/// A refused attempt carries a reason, and the page renders it.
+///
+/// Red if `show()` goes back to passing a hardcoded empty `error`: the template's branch then never
+/// renders and a wrong password returns a blank form, which reads as a broken page rather than a
+/// refused password. The message is the framework's, on the email field, and it is the same words for
+/// a wrong password and for an address that does not exist - this page must not become the place
+/// where that difference leaks.
+#[laravel::test]
+async fn a_refused_attempt_carries_a_reason_the_page_can_render(app: Application) {
+    User::factory().create().await.unwrap();
+
+    for address in ["someone@example.com", "nobody@example.com"] {
+        let refused = app
+            .post("/login")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(format!("email={address}&password=wrong"))
+            .await;
+
+        refused.assert_status(302);
+
+        let flashed = refused
+            .session("errors")
+            .and_then(|forms| forms.get("default"))
+            .and_then(|fields| fields.get("email"))
+            .cloned()
+            .unwrap_or_default();
+
+        assert_eq!(
+            flashed,
+            json!(["These credentials do not match our records."]),
+            "the refusal flashed nothing the page can show for {address}"
+        );
+
+        // The page itself, with that message in the session, renders it: this is the branch that was
+        // unreachable while `show()` passed an empty string.
+        let page = app
+            .get("/login")
+            .with_session(
+                json!({ "errors": { "default": { "email": ["These credentials do not match our records."] } } }),
+            )
+            .await;
+
+        page.assert_ok();
+
+        let text = page.text();
+
+        assert!(
+            text.contains("These credentials do not match our records."),
+            "the page did not render the reason for {address}"
+        );
+    }
+}
+
+/// The login page is English, and it stays English.
+///
+/// Red if the page goes back to Arabic copy: Sabry's ruling on 17 December was English throughout,
+/// and this page is the first thing anyone sees, so it is the one place a half-switch shows.
+#[laravel::test]
+async fn the_login_page_is_english(app: Application) {
+    let page = app.get("/login").await;
+    page.assert_ok();
+
+    let text = page.text();
+
+    assert!(
+        text.contains("lang=\"en\""),
+        "the page does not declare English: {text}"
+    );
+    assert!(!text.contains("dir=\"rtl\""), "the page is still right-to-left");
+
+    let arabic = text
+        .chars()
+        .find(|character| ('\u{0600}'..='\u{06FF}').contains(character));
+
+    assert!(arabic.is_none(), "the page still carries Arabic: {arabic:?}");
+}
+
 #[test]
 fn the_route_scan_sees_a_registration_written_across_lines() {
     // Red if the scan goes back to reading line by line: this registration puts the path on its own
