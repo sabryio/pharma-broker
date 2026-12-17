@@ -1,61 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  getAiHealth,
-  getCircuitBreaker,
-  getRetryQueue,
-  testConnection,
-} from '@/api/ai-health'
+import { useQuery } from '@tanstack/react-query'
+import { getAiHealth } from '@/api/ai-health'
 
 /**
- * Hook to fetch comprehensive AI health status
- * Refreshes every 10 seconds
+ * The reader's state. Refreshes every 15 seconds: the reading queue is not fast-moving, and the
+ * question this screen answers changes only when a message is read.
  */
 export function useAiHealth() {
   return useQuery({
     queryKey: ['ai-health'],
     queryFn: getAiHealth,
-    refetchInterval: 10000, // Refresh every 10 seconds
-    staleTime: 5000, // Consider data fresh for 5 seconds
-  })
-}
-
-/**
- * Hook to fetch circuit breaker status only
- * Refreshes every 5 seconds
- */
-export function useCircuitBreaker() {
-  return useQuery({
-    queryKey: ['ai-health', 'circuit-breaker'],
-    queryFn: getCircuitBreaker,
-    refetchInterval: 5000,
-    staleTime: 2000,
-  })
-}
-
-/**
- * Hook to fetch retry queue statistics
- * Refreshes every 10 seconds
- */
-export function useRetryQueue() {
-  return useQuery({
-    queryKey: ['ai-health', 'retry-queue'],
-    queryFn: getRetryQueue,
-    refetchInterval: 10000,
+    refetchInterval: 15000,
     staleTime: 5000,
-  })
-}
-
-/**
- * Hook to test connection to AI gateway
- */
-export function useTestConnection() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: testConnection,
-    onSuccess: () => {
-      // Invalidate AI health queries to refresh data
-      queryClient.invalidateQueries({ queryKey: ['ai-health'] })
-    },
   })
 }

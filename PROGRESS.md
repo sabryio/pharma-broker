@@ -40,11 +40,10 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    "unknown" until that flag exists.
 2. **AI health** - server side done: `GET /api/ai/health` answers `state` (`no_model`, `failing`,
    `idle`, `answering`), whether a model is configured, which one, and the last attempt next to the
-   last success. That is the question a shop actually asks, because with no model configured every
-   message can come back processed and extract nothing while the list reads "0 errors". Remaining:
-   the page itself still renders the Go bridge's shape (circuit breaker, retry queue, success rates)
-   and needs reshaping to these fields - that is the next slice, and until then the AI Health screen
-   is the one page that still shows numbers the server does not produce.
+   last success, and the page renders exactly that: the state banner, the model and prompt version,
+   the last success and the last attempt. The Go bridge's numbers - success rate, circuit breaker,
+   retry queue, connection test - are off the page, because no server computes them; if any of them
+   is wanted back, it is a fact to build, not a figure to render.
 3. **Participants and groups** - tables for the whatsclaw sender and chat, group sync. Done means:
    every message carries its participant and group, and the groups page lists them.
 4. **Medication master and aliases** - tables, curation procedures, the curation page. Done means:

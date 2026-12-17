@@ -1,106 +1,16 @@
-import { apiClient } from './client'
+import { contract } from './contract'
+import type { AiHealth } from '@contract/contract'
 
-// ============================================================================
-// Types
-// ============================================================================
-
-export interface AiHealthResponse {
-  status: string
-  circuitBreaker: CircuitBreakerStatus
-  modelInfo: ModelInfo
-  performance: PerformanceMetrics
-  retryQueue: RetryQueueStats
-  recentErrors: RecentError[]
-}
-
-export interface CircuitBreakerStatus {
-  state: 'closed' | 'open' | 'half_open'
-  failureCount: number
-  successCount: number
-  lastFailureTime: string | null
-  nextRetryTime: string | null
-}
-
-export interface ModelInfo {
-  endpoint: string
-  modelName: string
-  timeoutSeconds: number
-  maxRetries: number
-}
-
-export interface PerformanceMetrics {
-  successRate1h: number
-  successRate24h: number
-  avgResponseTimeMs: number
-  p95ResponseTimeMs: number
-  totalRequests1h: number
-  totalRequests24h: number
-}
-
-export interface RetryQueueStats {
-  pending: number
-  processing: number
-  completed: number
-  failed: number
-  byReason: FailureReasonCount[]
-}
-
-export interface FailureReasonCount {
-  reason: string
-  count: number
-}
-
-export interface RecentError {
-  timestamp: string
-  errorType: string
-  message: string
-  rawMessageId: string | null
-}
-
-export interface TestConnectionResponse {
-  success: boolean
-  responseTimeMs: number
-  error: string | null
-}
-
-// ============================================================================
-// API Functions
-// ============================================================================
+export type { AiHealth }
 
 /**
- * Get comprehensive AI health status
+ * The reader's state, as the server computes it: whether a model is configured, which one, and the
+ * last attempt beside the last success.
+ *
+ * There is no circuit breaker, retry queue or success rate here, because the server does not compute
+ * them - those were the Go bridge's machinery, and the rewrite queues a reading instead. A figure
+ * the server cannot produce does not belong on the screen.
  */
-export async function getAiHealth(): Promise<AiHealthResponse> {
-  const response = await apiClient.get<AiHealthResponse>('/api/ai-health')
-  return response.data
-}
-
-/**
- * Get circuit breaker status only
- */
-export async function getCircuitBreaker(): Promise<CircuitBreakerStatus> {
-  const response = await apiClient.get<CircuitBreakerStatus>(
-    '/api/ai-health/circuit-breaker',
-  )
-  return response.data
-}
-
-/**
- * Get retry queue statistics
- */
-export async function getRetryQueue(): Promise<RetryQueueStats> {
-  const response = await apiClient.get<RetryQueueStats>(
-    '/api/ai-health/retry-queue',
-  )
-  return response.data
-}
-
-/**
- * Test connection to AI gateway
- */
-export async function testConnection(): Promise<TestConnectionResponse> {
-  const response = await apiClient.post<TestConnectionResponse>(
-    '/api/ai-health/test-connection',
-  )
-  return response.data
+export async function getAiHealth(): Promise<AiHealth> {
+  return contract().ai.health()
 }
