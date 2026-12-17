@@ -97,6 +97,16 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   and the monitoring and parsing toggles the groups page used to show.
 - A sync with WhatsApp: the groups page's "sync" button asked the Go bridge to list every group on the
   session. whatsclaw's contract has no such call in the revision we hold, so it is not built.
+- The alias lookup in the matcher: `score()` compares the two medication names as strings, so a spelling
+  that is an alias of a master does not match the master's own name yet. The alias table exists and is
+  curated by hand; nothing reads it on the matching path. The weights module is where a name resolves
+  through `medication_aliases` to its master before scoring, and that is the change that makes the
+  curation work count.
+- A smaller tree to hand over: `assets/` is 21 MB of 34 marketing PNGs (largest
+  `egyptian_pharmacy_interior.png` 1.2 MB, `nile_pharma_network.png` 1.0 MB, `hero_banner.png` 856 KB),
+  and with history `.git` is 30 MB, which is why a full bundle is 25 MB and cannot be attached. Not a
+  blocker and not this slice's job: either the images leave the tree or the handover is a shallow
+  bundle of `develop`.
 
 ## Next command
 
