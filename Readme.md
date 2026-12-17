@@ -23,6 +23,18 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License"></a>
 </p>
 
+## Before putting this on a network
+
+The API is behind a session: every `/api` route answers `401` without a login, and the whatsclaw webhook
+is guarded by its own HMAC signature. Three things the deploy has to get right:
+
+- **The app must see `https` itself**, not merely sit behind a proxy that terminates TLS. The session
+  cookie's `Secure` flag comes from the URL scheme the application sees, so behind a terminating proxy
+  that forwards plain HTTP the cookie goes out without `Secure` on a site served over TLS.
+- `APP_KEY` and `WHATSCLAW_SESSION_KEY` come from the environment, never the tree.
+- The first user is created with `cargo run -- user:create --name "..." --email "..."`, reading the
+  password from `PHARMA_USER_PASSWORD` so it never lands in a shell history or a process list.
+
 ## Handing this repository over
 
 A full `git bundle` is about 25 MB, over what most chat tools accept, because the history still holds

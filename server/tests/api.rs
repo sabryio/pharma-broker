@@ -330,13 +330,13 @@ async fn every_api_route_answers_401_without_a_session(app: Application) {
     );
 }
 
-/// The (method, path) pairs src/routes/api.rs registers, read from its source.
-fn registered_api_routes() -> Vec<(String, String)> {
-    const API_ROUTES: &str = include_str!("../src/routes/api.rs");
-
-    // A registration can wrap onto several lines (the priority-medication delete does), so this
-    // scans whole segments rather than single lines.
-    API_ROUTES
+/// The (method, path) pairs a routes file registers, read from its source.
+///
+/// A registration can wrap onto several lines (the priority-medication delete does), so this scans
+/// whole segments rather than single lines - and the case below pins that, because a simplification
+/// back to line scanning would quietly stop seeing those routes.
+fn registered_routes_in(source: &str) -> Vec<(String, String)> {
+    source
         .split("route.")
         .skip(1)
         .filter_map(|segment| {
@@ -356,7 +356,7 @@ async fn the_server_registers_exactly_the_routes_the_contract_declares(_app: App
     // the two declarations instead, as SETS rather than counts: two counts can match while a route is
     // swapped for another, and the case that matters is a route registered on the server that nobody
     // declared - it would be invisible to the 401 sweep above, which walks the contract.
-    let mut registered = registered_api_routes();
+    let mut registered = registered_routes_in(include_str!("../src/routes/api.rs"));
     let mut declared: Vec<(String, String)> = declared_api_routes()
         .into_iter()
         .map(|(method, path)| (method, path.trim_start_matches("/api").to_owned()))
@@ -397,5 +397,29 @@ async fn a_wrong_password_and_an_unknown_address_answer_the_same_thing(app: Appl
         known.header("location"),
         unknown.header("location"),
         "the two failures send the browser to different places"
+    );
+}
+
+#[test]
+fn the_route_scan_sees_a_registration_written_across_lines() {
+    // Red if the scan goes back to reading line by line: this registration puts the path on its own
+    // line, exactly like the priority-medication delete, and a line scan loses it - which is how the
+    // set comparison first disagreed with itself.
+    let source = r#"
+    route.get("/short", handler);
+    route.delete(
+        "/wrapped/{thing}",
+        handler,
+    );
+"#;
+
+    let found = registered_routes_in(source);
+
+    assert_eq!(
+        found,
+        vec![
+            ("GET".to_owned(), "/short".to_owned()),
+            ("DELETE".to_owned(), "/wrapped/{thing}".to_owned()),
+        ]
     );
 }
