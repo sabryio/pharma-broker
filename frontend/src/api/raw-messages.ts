@@ -97,13 +97,15 @@ export async function getRawMessages(
   if (start_date) queryParams.start_date = start_date
   if (end_date) queryParams.end_date = end_date
 
-  // The list route pages by page number and narrows by search and sort. Status and dates are not
-  // on the contract yet: a status needs the row to carry a processed flag it does not have.
+  // The list route pages by page number and narrows by search, status, dates and sort, all in SQL.
   const page = Math.floor(offset / Math.max(1, limit)) + 1
   const result = await contract().messages.list({
     page,
     per_page: limit,
     search: search || undefined,
+    status: status && status !== 'all' ? status : undefined,
+    from: start_date || undefined,
+    to: end_date || undefined,
     sort: sort_order === 'asc' ? 'asc' : 'desc',
   })
 
@@ -156,17 +158,6 @@ export async function deleteMessage(id: string): Promise<ApiResponse<void>> {
   return { success: true, data: null, error: null }
 }
 
-/**
- * Update message status (mark as processed)
- * Only 'processed' status is currently supported
- */
-export async function updateMessageStatus(
-  _id: string,
-  _status: 'processed',
-): Promise<ApiResponse<RawMessage>> {
-  throw new Error('`marking a message processed is not on the contract yet`')
-
-}
 
 // =============================================================================
 // Bulk Operations
@@ -195,17 +186,6 @@ export async function bulkDeleteMessages(
 
 }
 
-/**
- * Bulk mark multiple messages as processed
- * Already processed messages will fail individually
- * Returns per-item status for each message
- */
-export async function bulkMarkProcessed(
-  _ids: string[],
-): Promise<ApiResponse<BulkOperationResult>> {
-  throw new Error('`bulk mark processed is not on the contract yet`')
-
-}
 
 /**
  * Get all failed message IDs for auto-reprocess

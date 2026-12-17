@@ -15,6 +15,15 @@ pub struct MessageQuery {
     /// Matched against the message body and the chat it came from.
     #[default]
     pub search: String,
+    /// `all`, `processed`, `unprocessed` or `error`.
+    #[default]
+    pub status: String,
+    /// Inclusive lower bound on the time the message was stored, as an ISO date.
+    #[default]
+    pub from: String,
+    /// Inclusive upper bound on the same.
+    #[default]
+    pub to: String,
     /// `asc` puts the oldest first; anything else keeps the newest first.
     #[default]
     pub sort: String,

@@ -9,10 +9,8 @@ import {
   getRawMessage,
   reprocessMessage,
   deleteMessage,
-  updateMessageStatus,
   bulkReprocessMessages,
   bulkDeleteMessages,
-  bulkMarkProcessed,
 } from '@/api/raw-messages'
 import type { BulkOperationResult } from '@/api/raw-messages'
 import { queryKeys } from './query-keys'
@@ -220,66 +218,6 @@ export function useDeleteMessage() {
   })
 }
 
-/**
- * Hook to update message status (mark as processed)
- * Includes optimistic update to show new status immediately
- */
-export function useUpdateMessageStatus() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (id: string) => updateMessageStatus(id, 'processed'),
-
-    // Optimistic update
-    onMutate: async (id) => {
-      // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: queryKeys.rawMessages.all })
-
-      // Snapshot previous values
-      const previousLists = queryClient.getQueriesData({
-        queryKey: queryKeys.rawMessages.lists(),
-      })
-
-      // Optimistically update the message status
-      queryClient.setQueriesData(
-        { queryKey: queryKeys.rawMessages.lists() },
-        (
-          old: ApiResponse<RawMessage[]> | undefined,
-        ): ApiResponse<RawMessage[]> | undefined => {
-          if (!old?.data) return old
-          return {
-            ...old,
-            data: old.data.map((msg) =>
-              msg.id === id
-                ? {
-                    ...msg,
-                    status: 'processed',
-                    processedAt: new Date().toISOString(),
-                  }
-                : msg,
-            ),
-          }
-        },
-      )
-
-      return { previousLists }
-    },
-
-    // Rollback on error
-    onError: (_err, _id, context) => {
-      if (context?.previousLists) {
-        for (const [queryKey, data] of context.previousLists) {
-          queryClient.setQueryData(queryKey, data)
-        }
-      }
-    },
-
-    // Refetch after mutation
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.rawMessages.all })
-    },
-  })
-}
 
 // =============================================================================
 // Bulk Mutation Hooks
@@ -401,63 +339,6 @@ export function useBulkDeleteMessages() {
   })
 }
 
-/**
- * Hook to bulk mark multiple messages as processed
- * Returns per-item status for success/failure handling
- */
-export function useBulkMarkProcessed() {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (ids: string[]) => bulkMarkProcessed(ids),
-
-    // Optimistic update
-    onMutate: async (ids) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.rawMessages.all })
-
-      const previousLists = queryClient.getQueriesData({
-        queryKey: queryKeys.rawMessages.lists(),
-      })
-
-      // Optimistically update all selected messages
-      queryClient.setQueriesData(
-        { queryKey: queryKeys.rawMessages.lists() },
-        (
-          old: ApiResponse<RawMessage[]> | undefined,
-        ): ApiResponse<RawMessage[]> | undefined => {
-          if (!old?.data) return old
-          const idSet = new Set(ids)
-          return {
-            ...old,
-            data: old.data.map((msg) =>
-              idSet.has(msg.id)
-                ? {
-                    ...msg,
-                    status: 'processed',
-                    processedAt: new Date().toISOString(),
-                  }
-                : msg,
-            ),
-          }
-        },
-      )
-
-      return { previousLists }
-    },
-
-    onError: (_err, _ids, context) => {
-      if (context?.previousLists) {
-        for (const [queryKey, data] of context.previousLists) {
-          queryClient.setQueryData(queryKey, data)
-        }
-      }
-    },
-
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.rawMessages.all })
-    },
-  })
-}
 
 /**
  * Hook to auto-reprocess all failed messages

@@ -1,7 +1,7 @@
 // Message Action Bar Component
 // Floating action bar specific to raw messages bulk operations
 
-import { RefreshCw, Trash2, Download, CheckCircle } from 'lucide-react'
+import { RefreshCw, Trash2, Download } from 'lucide-react'
 import {
   FloatingActionBar,
   type ActionConfig,
@@ -16,7 +16,6 @@ interface MessageActionBarProps {
   onBulkReprocess: () => void
   onBulkDelete: () => void
   onBulkExport?: () => void
-  onBulkMarkProcessed?: () => void
   loading?: boolean
 }
 
@@ -29,7 +28,6 @@ export function MessageActionBar({
   onBulkReprocess,
   onBulkDelete,
   onBulkExport,
-  onBulkMarkProcessed,
   loading = false,
 }: MessageActionBarProps) {
   const actions: ActionConfig[] = [
@@ -41,18 +39,6 @@ export function MessageActionBar({
       shortcut: 'R',
       onClick: onBulkReprocess,
     },
-    ...(onBulkMarkProcessed
-      ? [
-          {
-            id: 'mark-processed',
-            label: 'Mark Processed',
-            icon: <CheckCircle className="w-4 h-4" />,
-            variant: 'success' as const,
-            shortcut: 'P',
-            onClick: onBulkMarkProcessed,
-          },
-        ]
-      : []),
     ...(onBulkExport
       ? [
           {

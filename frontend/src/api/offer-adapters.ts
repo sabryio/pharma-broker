@@ -47,7 +47,7 @@ export function toOffer(row: OfferRow): Offer {
     concentration: null,
     status: toOfferStatus(row.status),
     urgency_level: 'Normal',
-    expiry_info: row.expiry,
+    expiry_info: row.expiry ?? null,
     ai_confidence: row.confidence,
     master_medication_id: null,
     medication_curated: false,

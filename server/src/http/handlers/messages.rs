@@ -6,7 +6,7 @@ use serde_json::json;
 use crate::config::Whatsclaw;
 use crate::http::pages::{MessageQuery, page_size};
 use crate::jobs::ParseMessage;
-use crate::models::{Message, MessageReading, Offer, Request};
+use crate::models::{Message, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
 
 /// One message, with its media flags, for the detail panel.
@@ -49,6 +49,23 @@ pub async fn reparse(message: Message) -> Json<serde_json::Value> {
     });
 
     Json(json!({ "queued": true, "id": message_id }))
+}
+
+/// The ids of messages whose reading failed. Reads the same join as the list, so "failed" means the
+/// same thing in both places.
+pub async fn failed() -> laravel::Result<Json<Vec<String>>> {
+    let sql = format!("select m.id as id {READINGS_JOIN} where r.reading_error is not null order by m.id desc");
+
+    let ids = laravel::db::transaction(async |tx| {
+        let rows = tx.query(laravel::db::AssertSqlSafe(sql.clone())).select().await?;
+
+        rows.iter()
+            .map(|row| row.try_get::<i64>("id").map(|id| id.to_string()))
+            .collect::<laravel::Result<Vec<_>>>()
+    })
+    .await?;
+
+    Ok(Json(ids))
 }
 
 /// Ids to act on in one call.
@@ -129,6 +146,17 @@ pub struct SendForm {
     pub idempotency_key: Option<String>,
 }
 
+/// The one definition of "this message has been read": a reading exists for it, and it found
+/// something. A reading that recorded why the model did not answer still counts as read when the
+/// deterministic reader understood the message; `reading_error` is set only when nothing did.
+///
+/// The list's filter, the row's flag and the failed-message list all read this join, so there is one
+/// description of the word. It is a subquery rather than a plain join because a message can have
+/// several readings and a join would multiply its row.
+const READINGS_JOIN: &str = "from messages m left join (select message_id, count(*) as readings, \
+     min(case when medication_name is null then coalesce(error, 'unread') end) as reading_error \
+     from message_readings group by message_id) r on r.message_id = m.id";
+
 /// A message as a list shows it: the row, plus what its readings say. `processed` is computed from
 /// the reading existing rather than stored, so it cannot drift from the reading it describes.
 #[derive(serde::Serialize)]
@@ -139,75 +167,125 @@ pub struct MessageRow {
     reading_error: Option<String>,
 }
 
-pub async fn index(
-    Query(query): Query<MessageQuery>,
-) -> laravel::Result<Json<laravel::pagination::Paginator<MessageRow>>> {
-    let mut messages = Message::query();
+/// The page of messages a request asks for, filtered, ordered and counted in SQL.
+pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<serde_json::Value>> {
+    let per_page = page_size(query.per_page) as i64;
+    let page = laravel::pagination::current_page().max(1) as i64;
+    let offset = (page - 1) * per_page;
+
+    let mut conditions: Vec<String> = Vec::new();
+    let mut binds: Vec<String> = Vec::new();
 
     if !query.search.trim().is_empty() {
+        conditions.push("(m.body like ? or m.peer like ? or m.chat like ?)".to_owned());
         let pattern = format!("%{}%", query.search.trim());
-
-        messages = messages.filter(laravel::db::any([
-            Message::body.like(pattern.clone()),
-            Message::peer.like(pattern.clone()),
-            Message::chat.like(pattern),
-        ]));
+        binds.extend([pattern.clone(), pattern.clone(), pattern]);
     }
 
-    let messages = if query.sort == "asc" {
-        messages.order_by(Message::id.asc())
+    match query.status.as_str() {
+        "processed" => conditions.push("r.readings is not null".to_owned()),
+        "unprocessed" => conditions.push("r.readings is null".to_owned()),
+        "error" => conditions.push("r.reading_error is not null".to_owned()),
+        _ => {}
+    }
+
+    if !query.from.trim().is_empty() {
+        conditions.push("m.created_at >= ?".to_owned());
+        binds.push(query.from.trim().to_owned());
+    }
+
+    if !query.to.trim().is_empty() {
+        conditions.push("m.created_at <= ?".to_owned());
+        binds.push(query.to.trim().to_owned());
+    }
+
+    let where_clause = if conditions.is_empty() {
+        String::new()
     } else {
-        messages.order_by(Message::id.desc())
-    }
-    .paginate(page_size(query.per_page))
+        format!(" where {}", conditions.join(" and "))
+    };
+
+    let order = if query.sort == "asc" { "asc" } else { "desc" };
+    let page_sql = format!(
+        "select m.id as id, case when r.readings is null then 0 else 1 end as processed, \
+         r.reading_error as reading_error {READINGS_JOIN}{where_clause} order by m.id {order} limit ? offset ?"
+    );
+    let count_sql = format!("select count(*) as total {READINGS_JOIN}{where_clause}");
+
+    let (found, total) = laravel::db::transaction(async |tx| {
+        let mut counted = tx.query(laravel::db::AssertSqlSafe(count_sql.clone()));
+
+        for value in &binds {
+            counted = counted.bind(value.clone());
+        }
+
+        let total: i64 = counted
+            .select()
+            .await?
+            .first()
+            .map(|row| row.try_get::<i64>("total"))
+            .transpose()?
+            .unwrap_or(0);
+
+        let mut paged = tx.query(laravel::db::AssertSqlSafe(page_sql.clone()));
+
+        for value in &binds {
+            paged = paged.bind(value.clone());
+        }
+
+        let rows = paged.bind(per_page).bind(offset).select().await?;
+        let mut found = Vec::new();
+
+        for row in &rows {
+            found.push((
+                row.try_get::<i64>("id")?,
+                row.try_get::<i64>("processed")? != 0,
+                row.try_get::<Option<String>>("reading_error")?,
+            ));
+        }
+
+        Ok((found, total))
+    })
     .await?;
 
-    let (total, per_page, current_page) = (messages.total(), messages.per_page(), messages.current_page());
-    let ids: Vec<i64> = messages.items().iter().map(|message| message.id).collect();
+    // The rows themselves come from the model, so the column list lives in one place; the raw query
+    // only decided which ids are on this page and what their readings say.
+    let ids: Vec<i64> = found.iter().map(|(id, _, _)| *id).collect();
 
-    // One query for the whole page, not one per row.
-    let mut readings: std::collections::HashMap<i64, Option<String>> = std::collections::HashMap::new();
-
-    if !ids.is_empty() {
-        let rows = MessageReading::query()
-            .filter(laravel::db::any(
-                ids.iter().map(|id| MessageReading::message_id.eq(*id)),
-            ))
+    let mut messages = if ids.is_empty() {
+        Vec::new()
+    } else {
+        Message::query()
+            .filter(laravel::db::any(ids.iter().map(|id| Message::id.eq(*id))))
             .get()
-            .await?;
+            .await?
+    };
 
-        for reading in rows {
-            readings.insert(reading.message_id, reading.error);
-        }
+    let mut rows: Vec<MessageRow> = Vec::new();
+
+    for (id, processed, reading_error) in found {
+        let Some(position) = messages.iter().position(|message| message.id == id) else {
+            continue;
+        };
+
+        rows.push(MessageRow {
+            message: messages.remove(position),
+            processed,
+            reading_error,
+        });
     }
 
-    let rows = messages
-        .into_items()
-        .into_iter()
-        .map(|message| {
-            let reading = readings.get(&message.id);
-
-            MessageRow {
-                processed: reading.is_some(),
-                reading_error: reading.cloned().flatten(),
-                message,
-            }
-        })
-        .collect();
-
-    Ok(Json(laravel::pagination::Paginator::new(
-        rows,
-        total,
-        per_page,
-        current_page,
-    )))
+    Ok(Json(json!({
+        "data": rows,
+        "total": total,
+        "per_page": per_page,
+        "current_page": page,
+        "last_page": ((total + per_page - 1) / per_page).max(1),
+    })))
 }
 
-/// Send one text and record the outcome on a message row.
-///
-/// The row is written once, after the gateway answers, so the whatsclaw id and the sent state are
-/// the same write: a receipt can never match a message that was never sent. A send that fails still
-/// gets a row, carrying the code the screen shows, because "did it go?" is answered from the row.
+/// The ids of messages whose reading failed. Reads the same join as the list, so "failed" means the
+/// same thing in both places.
 pub async fn store(
     config: Section<Whatsclaw>,
     Valid(form): Valid<SendForm>,

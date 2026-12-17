@@ -26,6 +26,9 @@ export const PageInput = z.object({
 /** What a list of messages can be narrowed by. */
 export const MessageFilter = z.object({
   search: z.string().optional(),
+  status: z.enum(['all', 'processed', 'unprocessed', 'error']).optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
   sort: z.enum(['asc', 'desc']).optional(),
 })
 
@@ -124,6 +127,9 @@ export const contract = {
       .route({ method: 'GET', path: '/api/messages' })
       .input(PageInput.merge(MessageFilter))
       .output(Paginated(MessageRow)),
+    failed: oc
+      .route({ method: 'GET', path: '/api/messages/failed' })
+      .output(z.array(z.string())),
     get: oc
       .route({ method: 'GET', path: '/api/messages/{message}' })
       .input(MessageId)

@@ -231,3 +231,53 @@ async fn the_list_narrows_to_what_was_searched_for(app: Application) {
         .assert_ok()
         .assert_json_count_at("data", 2);
 }
+
+#[laravel::test]
+async fn the_list_filters_by_whether_a_message_was_read(app: Application) {
+    for (id, text) in [
+        ("wamid-30", "متوفر اوجمنتين 20 علبه"),
+        ("wamid-31", "محتاج كونجستال 20 قرص"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", TIMESTAMP)
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    wait_for_count("messages", 2).await;
+    wait_for_count("message_readings", 2).await;
+
+    // Leave one message read and one not, so the filter has something to separate: with a single
+    // message the assertion could not tell a working filter from a missing one.
+    laravel::db::table("message_readings")
+        .filter(laravel::db::col("message_id").eq(1))
+        .delete()
+        .await
+        .unwrap();
+
+    // Red if the status filter stops reading the readings: both pages would return both rows.
+    app.get("/api/messages?status=processed")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1);
+
+    app.get("/api/messages?status=unprocessed")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1);
+
+    app.get("/api/messages?status=error")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    app.get("/api/messages")
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 2);
+}

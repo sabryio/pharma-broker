@@ -8,7 +8,6 @@ import {
   useDeleteMessage,
   useBulkReprocessMessages,
   useBulkDeleteMessages,
-  useBulkMarkProcessed,
   useAutoReprocessFailed,
 } from '@/hooks/use-raw-messages'
 import { useState, useCallback, useEffect, useMemo } from 'react'
@@ -73,7 +72,6 @@ function RawMessages() {
   const deleteMutation = useDeleteMessage()
   const bulkReprocessMutation = useBulkReprocessMessages()
   const bulkDeleteMutation = useBulkDeleteMessages()
-  const bulkMarkProcessedMutation = useBulkMarkProcessed()
   const autoReprocessMutation = useAutoReprocessFailed()
 
   // Fetch data first (before callbacks that depend on it)
@@ -343,28 +341,6 @@ function RawMessages() {
     }
   }, [messages, selectedIds])
 
-  const handleBulkMarkProcessed = useCallback(() => {
-    bulkMarkProcessedMutation.mutate(selectedIds, {
-      onSuccess: (response) => {
-        const result = response.data
-        if (result) {
-          const successCount = result.succeeded.length
-          const failCount = result.failed.length
-          if (failCount === 0) {
-            toast.success(`${successCount} messages marked as processed`)
-          } else {
-            toast.warning(
-              `${successCount} marked, ${failCount} failed (may already be processed)`,
-            )
-          }
-        }
-        setRowSelection({})
-      },
-      onError: (err) => {
-        toast.error(`Bulk mark processed failed: ${err.message}`)
-      },
-    })
-  }, [bulkMarkProcessedMutation, selectedIds])
 
   const handleAutoReprocess = useCallback(() => {
     toast.info('Finding failed messages...', {
@@ -375,14 +351,14 @@ function RawMessages() {
       onSuccess: (response) => {
         const result = response.data
         if (result) {
-          const successCount = result.total_succeeded || 0
-          const failCount = result.total_failed || 0
-          const offersCreated = result.total_offers_created || 0
-          const requestsCreated = result.total_requests_created || 0
+          // The bulk answer is per id: what was queued and what was not. Offer and request counts
+          // are not part of it, because the re-read runs on the queue after the answer.
+          const successCount = result.succeeded.length
+          const failCount = result.failed.length
 
           if (failCount === 0) {
-            toast.success(`Auto-reprocess complete!`, {
-              description: `${successCount} messages processed • ${offersCreated} offers • ${requestsCreated} requests`,
+            toast.success(`Auto-reprocess queued`, {
+              description: `${successCount} messages queued to be read again`,
             })
           } else {
             toast.warning(`Partial success`, {
@@ -500,11 +476,8 @@ function RawMessages() {
           onBulkReprocess={handleBulkReprocess}
           onBulkDelete={handleBulkDelete}
           onBulkExport={handleBulkExport}
-          onBulkMarkProcessed={handleBulkMarkProcessed}
           loading={
-            bulkReprocessMutation.isPending ||
-            bulkDeleteMutation.isPending ||
-            bulkMarkProcessedMutation.isPending
+            bulkReprocessMutation.isPending || bulkDeleteMutation.isPending
           }
         />
 
