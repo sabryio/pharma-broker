@@ -16,7 +16,9 @@ pub fn configure() -> ApplicationBuilder {
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             // Tests own a throwaway database, never the one the machine is running on.
-            ("DB_CONNECTION", "sqlite"),
+            // A throwaway database per test: the connection string is what picks sqlite, not
+            // DB_CONNECTION alone, and tests never touch the file the machine is running on.
+            ("DATABASE_URL", "sqlite://:memory:?mode=rwc"),
             ("FEATURE_STORE", "memory"),
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
