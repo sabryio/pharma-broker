@@ -1,0 +1,68 @@
+# The engine that ships, under test.
+#
+# The suite runs on SQLite because it needs a throwaway database per test, and that gap has already
+# hidden one real defect: a duplicate check that held where ids are assigned at commit under a single
+# writer and not where they come from a sequence. The app ships on Postgres, so the cases whose proof
+# depends on the engine are run here, on Postgres, on every push.
+#
+# These are the three cases marked as engine-dependent in server/tests/whatsclaw_ingest.rs. They run
+# one at a time (`--test-threads=1`) because the harness points every case at one database rather than
+# creating one per test - the price of running the shipping engine without a per-test isolation
+# harness, and the reason this lane is three cases and not the whole suite.
+name: postgres
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  engine-dependent-cases:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: pharma
+          POSTGRES_PASSWORD: pharma
+          POSTGRES_DB: pharma_broker_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pharma -d pharma_broker_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      TEST_DATABASE_URL: postgres://pharma:pharma@localhost:5432/pharma_broker_ci
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache the build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+
+      - name: Migrate the database the app ships on
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: cargo run -- migrate
+
+      - name: A copy that raced its owner steps aside
+        working-directory: server
+        run: cargo test --test whatsclaw_ingest a_copy_that_raced_its_owner_steps_aside_when_the_reader_runs -- --exact --test-threads=1
+
+      - name: A second reading for one message cannot be written
+        working-directory: server
+        run: cargo test --test whatsclaw_ingest a_second_reading_for_one_message_cannot_be_written -- --exact --test-threads=1
+
+      - name: An expired claim is given back without spending an attempt
+        working-directory: server
+        run: cargo test --test whatsclaw_ingest an_expired_claim_is_given_back_without_spending_an_attempt -- --exact --test-threads=1
