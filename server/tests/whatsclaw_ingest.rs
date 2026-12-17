@@ -986,3 +986,75 @@ async fn the_copy_points_backwards_at_the_post_that_owns_it(app: Application) {
 
     assert_eq!(backwards, 1, "a copy points at the post that was already there");
 }
+
+#[laravel::test]
+async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
+    let user = signed_in().await;
+
+    // A pairing, made the way the app makes one.
+    for (id, text) in [
+        ("wamid-60", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-61", "محتاج اوجمنتين 5 علب حتى 100"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 1).await;
+
+    // The pairing is written directly rather than through the matcher: this case is about the list
+    // reading a row it cannot decode, not about what the matcher pairs.
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into matches (offer_id, request_id, score, status, created_at, updated_at) \
+             select (select min(id) from offers), (select min(id) from requests), 100, 'pending', \
+             '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z'"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    // Then a value the decoder refuses, of the kind that used to take the whole page down: a REAL in
+    // a whole-number column. Red if the list goes back to decoding the result set in one go - the
+    // request fails and the page prints one sentence where every pairing belongs.
+    let offer_id: i64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe("update offers set confidence = 92.5".to_owned()))
+            .statement()
+            .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select id from offers order by id limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()
+            .map(|id| id.unwrap_or(0))
+    })
+    .await
+    .unwrap_or(0);
+
+    let answer = app.get("/api/matches").acting_as(&user).await;
+    answer
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", offer_id);
+}

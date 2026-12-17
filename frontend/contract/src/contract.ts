@@ -372,7 +372,14 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/matches' }))
       .input(PageInput.merge(z.object({ status: z.enum(['all', 'pending', 'confirmed', 'rejected']).optional() })))
-      .output(Paginated(MatchRow)),
+      .output(
+        Paginated(MatchRow).extend({
+          // Rows the server could not read, by id. Empty is normal; a number here means the page has
+          // to say so, because a list that quietly returns nine of ten is the same lie as one that
+          // returns none.
+          unreadable: z.array(z.number().int()),
+        }),
+      ),
     run: oc
       .meta(openapi({ method: 'POST', path: '/api/matches/run' }))
       .output(z.object({ added: z.number().int() })),

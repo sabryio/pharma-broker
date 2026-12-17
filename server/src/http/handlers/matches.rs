@@ -1,6 +1,8 @@
 use laravel::auth::Authenticated;
 use laravel::model::create;
 use laravel::prelude::*;
+
+use crate::http::partial::Partial;
 use serde::Serialize;
 use serde_json::json;
 
@@ -52,32 +54,49 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
     let (total, per_page, current_page) = (page.total(), page.per_page(), page.current_page());
     let matches = page.into_items();
 
-    let offers = if matches.is_empty() {
-        Vec::new()
+    // Read one row at a time, so a single value the decoder refuses costs that row and not the page.
+    // The ids that could not be read go back with the answer: a list that quietly returns nine of ten
+    // is the same lie as one that returns none.
+    let offer_ids: Vec<i64> = matches.iter().map(|matched| matched.offer_id).collect();
+    let request_ids: Vec<i64> = matches.iter().map(|matched| matched.request_id).collect();
+
+    let offers = if offer_ids.is_empty() {
+        Partial {
+            rows: Vec::new(),
+            failed: Vec::new(),
+        }
     } else {
-        Offer::query()
-            .filter(laravel::db::any(
-                matches.iter().map(|matched| Offer::id.eq(matched.offer_id)),
-            ))
-            .get()
-            .await?
+        crate::http::partial::read::<Offer>(
+            format!("select * from offers where id in ({})", placeholders(offer_ids.len())),
+            offer_ids.clone(),
+        )
+        .await?
     };
-    let requests = if matches.is_empty() {
-        Vec::new()
+
+    let requests = if request_ids.is_empty() {
+        Partial {
+            rows: Vec::new(),
+            failed: Vec::new(),
+        }
     } else {
-        Request::query()
-            .filter(laravel::db::any(
-                matches.iter().map(|matched| Request::id.eq(matched.request_id)),
-            ))
-            .get()
-            .await?
+        crate::http::partial::read::<Request>(
+            format!(
+                "select * from requests where id in ({})",
+                placeholders(request_ids.len())
+            ),
+            request_ids.clone(),
+        )
+        .await?
     };
+
+    let unreadable: Vec<i64> = offers.failed.iter().chain(requests.failed.iter()).copied().collect();
 
     let rows: Vec<MatchRow> = matches
         .into_iter()
         .map(|matched| MatchRow {
-            offer: offers.iter().find(|offer| offer.id == matched.offer_id).cloned(),
+            offer: offers.rows.iter().find(|offer| offer.id == matched.offer_id).cloned(),
             request: requests
+                .rows
                 .iter()
                 .find(|request| request.id == matched.request_id)
                 .cloned(),
@@ -87,6 +106,9 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
 
     Ok(Json(json!({
         "data": rows,
+        // Rows this list could not read, by id. Empty is the normal answer; a number here means the
+        // page must say so rather than pretend the list is complete.
+        "unreadable": unreadable,
         "total": total,
         "per_page": per_page,
         "current_page": current_page,
@@ -320,4 +342,10 @@ pub async fn review(
         "notes": reviewed.notes,
         "reviewed_at": reviewed.reviewed_at,
     })))
+}
+
+/// `?, ?, ?` for an `in (...)` list. SQLite binds one value at a time, so the placeholders are built
+/// rather than interpolated: an id is never pasted into SQL as text.
+fn placeholders(count: usize) -> String {
+    std::iter::repeat_n("?", count).collect::<Vec<_>>().join(", ")
 }
