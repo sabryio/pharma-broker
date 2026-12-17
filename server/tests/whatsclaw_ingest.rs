@@ -148,3 +148,47 @@ async fn a_message_that_is_not_a_listing_is_stored_without_one(app: Application)
     assert_eq!(offers, 0);
     assert_eq!(requests, 0);
 }
+
+#[laravel::test]
+async fn a_message_behind_an_offer_cannot_be_deleted(app: Application) {
+    let body = delivery("wamid-9", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .body(body)
+        .await
+        .assert_ok();
+
+    wait_for_count("offers", 1).await;
+
+    // Red if the guard goes: the post would be deleted out from under the offer it produced.
+    app.delete("/api/messages/1").await.assert_status(409);
+
+    let messages: u64 = laravel::db::table("messages").count().await.unwrap();
+
+    assert_eq!(messages, 1);
+}
+
+#[laravel::test]
+async fn a_message_nothing_depends_on_is_deleted(app: Application) {
+    let body = delivery("wamid-10", "ازيك يا دكتور عامل ايه");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", TIMESTAMP)
+        .body(body)
+        .await
+        .assert_ok();
+
+    // Let the queued reading finish, so the delete is not racing it.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
+    app.delete("/api/messages/1").await.assert_ok();
+
+    let messages: u64 = laravel::db::table("messages").count().await.unwrap();
+
+    assert_eq!(messages, 0);
+}

@@ -4,8 +4,48 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::Whatsclaw;
-use crate::models::Message;
+use crate::jobs::ParseMessage;
+use crate::models::{Message, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
+
+/// One message, with its media flags, for the detail panel.
+pub async fn show(message: Message) -> Json<Message> {
+    Json(message)
+}
+
+/// Delete a message nothing depends on.
+///
+/// 409 when the reading already produced an offer or a request: those are the shop's work, and
+/// deleting the post under them would leave a row nobody can explain.
+pub async fn destroy(message: Message) -> laravel::Result<Json<serde_json::Value>> {
+    let offers = Offer::query().filter(Offer::message_id.eq(message.id)).count().await?;
+    let requests = Request::query()
+        .filter(Request::message_id.eq(message.id))
+        .count()
+        .await?;
+
+    if offers > 0 || requests > 0 {
+        laravel::abort!(409);
+    }
+
+    message.delete().await?;
+
+    Ok(Json(json!({ "deleted": true })))
+}
+
+/// Read one message again. The reading runs on the queue, so this answers once it is queued rather
+/// than holding the request open for a model call.
+pub async fn reparse(message: Message) -> Json<serde_json::Value> {
+    let message_id = message.id;
+
+    laravel::task::spawn(async move {
+        if let Err(error) = (ParseMessage { message_id }).dispatch().await {
+            tracing::error!(%error, message_id, "the re-read could not be queued");
+        }
+    });
+
+    Json(json!({ "queued": true, "id": message_id }))
+}
 
 /// A text to send: the number as the operator typed it, and the words.
 #[laravel::input]

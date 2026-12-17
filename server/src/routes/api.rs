@@ -11,6 +11,9 @@ pub fn routes(route: &mut Router) {
     route.get("/version", version);
     route.get("/messages", messages::index);
     route.post("/messages/text", messages::store);
+    route.get("/messages/{message}", messages::show);
+    route.delete("/messages/{message}", messages::destroy);
+    route.post("/messages/{message}/reparse", messages::reparse);
     route.get("/offers", offers::index);
     route.get("/requests", requests::index);
 }

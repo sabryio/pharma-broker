@@ -25,8 +25,9 @@ export const PageInput = z.object({
 
 export const Message = z.object({
   id: z.number().int(),
-  external_id: z.string(),
-  provider_message_id: z.string(),
+  // whatsclaw's id and WhatsApp's id: null until a send has an answer, and for a send that failed.
+  external_id: z.string().nullable(),
+  provider_message_id: z.string().nullable(),
   direction: z.string(),
   peer: z.string(),
   chat: z.string(),
@@ -44,6 +45,7 @@ export const Message = z.object({
   media_path: z.string().nullable(),
   media_bytes: z.number().int().nullable(),
   media_error: z.string().nullable(),
+  send_error: z.string().nullable(),
   sent_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
@@ -93,12 +95,27 @@ export const SendResult = z.object({
   detail: z.string().nullable(),
 })
 
+/** One message, named by its id. */
+export const MessageId = z.object({ message: z.coerce.number().int().positive() })
+
 export const contract = {
   messages: {
     list: oc
       .route({ method: 'GET', path: '/api/messages' })
       .input(PageInput)
       .output(Paginated(Message)),
+    get: oc
+      .route({ method: 'GET', path: '/api/messages/{message}' })
+      .input(MessageId)
+      .output(Message),
+    delete: oc
+      .route({ method: 'DELETE', path: '/api/messages/{message}' })
+      .input(MessageId)
+      .output(z.object({ deleted: z.boolean() })),
+    reparse: oc
+      .route({ method: 'POST', path: '/api/messages/{message}/reparse' })
+      .input(MessageId)
+      .output(z.object({ queued: z.boolean(), id: z.number().int() })),
     send: oc.route({ method: 'POST', path: '/api/messages/text' }).input(SendInput).output(SendResult),
   },
   offers: {

@@ -1,10 +1,42 @@
-import apiClient from './client'
+import type { Message as MessageRow } from '@contract/contract'
+import { contract } from './contract'
 import type { ApiResponse } from '@/schema/api'
 import type {
   RawMessage,
   RawMessageParams,
   ReprocessResponse,
 } from '@/schema/raw-message'
+
+const NIL_UUID = '00000000-0000-0000-0000-000000000000'
+
+/**
+ * One row of the message log, in the shape the raw-messages page renders. The rewrite has no
+ * participant or group table yet and no processed flag on the row, so those are honest empties:
+ * `status` says unknown rather than guessing, and the counts are zero because nothing counts them.
+ */
+function toRawMessage(row: MessageRow): RawMessage {
+  return {
+    id: String(row.id),
+    externalId: row.external_id,
+    content: row.body ?? '',
+    timestamp: row.sent_at ?? row.created_at,
+    processedAt: null,
+    error: row.media_error ?? row.send_error,
+    replyToId: null,
+    replyToContent: null,
+    replyToSender: null,
+    createdAt: row.created_at,
+    participantId: NIL_UUID,
+    participantName: row.sender_number ?? row.sender,
+    participantJid: row.sender_jid ?? row.sender,
+    groupId: NIL_UUID,
+    groupName: row.group_name,
+    groupJid: row.chat,
+    status: 'unknown',
+    offerCount: 0,
+    requestCount: 0,
+  }
+}
 
 // =============================================================================
 // Types for Bulk Operations
@@ -56,12 +88,16 @@ export async function getRawMessages(
   if (start_date) queryParams.start_date = start_date
   if (end_date) queryParams.end_date = end_date
 
-  const response = await apiClient.get<ApiResponse<RawMessage[]>>(
-    '/api/raw-messages',
-    { params: queryParams },
-  )
+  // The list route pages by page number; the filters the page sends are not on the contract yet.
+  const page = Math.floor(offset / Math.max(1, limit)) + 1
+  const result = await contract().messages.list({ page, per_page: limit })
 
-  return response.data
+  return {
+    success: true,
+    data: result.data.map(toRawMessage),
+    error: null,
+    meta: { total: result.total, limit, offset },
+  }
 }
 
 /**
@@ -70,11 +106,9 @@ export async function getRawMessages(
 export async function getRawMessage(
   id: string,
 ): Promise<ApiResponse<RawMessage>> {
-  const response = await apiClient.get<ApiResponse<RawMessage>>(
-    `/api/raw-messages/${id}`,
-  )
+  const row = await contract().messages.get({ message: Number(id) })
 
-  return response.data
+  return { success: true, data: toRawMessage(row), error: null }
 }
 
 // =============================================================================
@@ -88,11 +122,11 @@ export async function getRawMessage(
 export async function reprocessMessage(
   id: string,
 ): Promise<ApiResponse<ReprocessResponse>> {
-  const response = await apiClient.post<ApiResponse<ReprocessResponse>>(
-    `/api/raw-messages/${id}/reprocess`,
-  )
+  const result = await contract().messages.reparse({ message: Number(id) })
 
-  return response.data
+  // The re-read is queued, not run in the request: the page refetches rather than reading counts
+  // out of an answer that cannot have them yet.
+  return { success: result.queued, data: null, error: null }
 }
 
 /**
@@ -100,11 +134,11 @@ export async function reprocessMessage(
  * Will fail with 409 Conflict if the message has associated offers or requests
  */
 export async function deleteMessage(id: string): Promise<ApiResponse<void>> {
-  const response = await apiClient.delete<ApiResponse<void>>(
-    `/api/raw-messages/${id}`,
-  )
+  // The server answers 409 when the reading produced an offer or a request, and the page shows that
+  // as "this message is behind work that exists".
+  await contract().messages.delete({ message: Number(id) })
 
-  return response.data
+  return { success: true, data: null, error: null }
 }
 
 /**
@@ -112,15 +146,11 @@ export async function deleteMessage(id: string): Promise<ApiResponse<void>> {
  * Only 'processed' status is currently supported
  */
 export async function updateMessageStatus(
-  id: string,
-  status: 'processed',
+  _id: string,
+  _status: 'processed',
 ): Promise<ApiResponse<RawMessage>> {
-  const response = await apiClient.patch<ApiResponse<RawMessage>>(
-    `/api/raw-messages/${id}/status`,
-    { status },
-  )
+  throw new Error('`marking a message processed is not on the contract yet`')
 
-  return response.data
 }
 
 // =============================================================================
@@ -132,14 +162,10 @@ export async function updateMessageStatus(
  * Returns per-item status for each message
  */
 export async function bulkReprocessMessages(
-  ids: string[],
+  _ids: string[],
 ): Promise<ApiResponse<BulkOperationResult>> {
-  const response = await apiClient.post<ApiResponse<BulkOperationResult>>(
-    '/api/raw-messages/bulk/reprocess',
-    { ids },
-  )
+  throw new Error('`bulk re-read is not on the contract yet`')
 
-  return response.data
 }
 
 /**
@@ -148,14 +174,10 @@ export async function bulkReprocessMessages(
  * Returns per-item status for each message
  */
 export async function bulkDeleteMessages(
-  ids: string[],
+  _ids: string[],
 ): Promise<ApiResponse<BulkOperationResult>> {
-  const response = await apiClient.post<ApiResponse<BulkOperationResult>>(
-    '/api/raw-messages/bulk/delete',
-    { ids },
-  )
+  throw new Error('`bulk delete is not on the contract yet`')
 
-  return response.data
 }
 
 /**
@@ -164,14 +186,10 @@ export async function bulkDeleteMessages(
  * Returns per-item status for each message
  */
 export async function bulkMarkProcessed(
-  ids: string[],
+  _ids: string[],
 ): Promise<ApiResponse<BulkOperationResult>> {
-  const response = await apiClient.post<ApiResponse<BulkOperationResult>>(
-    '/api/raw-messages/bulk/mark-processed',
-    { ids },
-  )
+  throw new Error('`bulk mark processed is not on the contract yet`')
 
-  return response.data
 }
 
 /**
@@ -179,9 +197,6 @@ export async function bulkMarkProcessed(
  * Returns array of message IDs with error status
  */
 export async function getFailedMessageIds(): Promise<ApiResponse<string[]>> {
-  const response = await apiClient.get<ApiResponse<string[]>>(
-    '/api/raw-messages/failed-ids',
-  )
+  throw new Error('`the failed-message list is not on the contract yet`')
 
-  return response.data
 }
