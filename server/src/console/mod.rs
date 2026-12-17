@@ -1,5 +1,6 @@
 mod create_user;
 mod inspire;
+mod schema_check;
 mod sweep_webhooks;
 
 use laravel::schedule::{self, Schedule};

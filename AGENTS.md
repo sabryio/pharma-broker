@@ -51,6 +51,29 @@
   `/media/messages/{message}`, never from the gateway, and the send path reads its key from config.
 - No secret in the tree.
 
+## Editing a baseline, and the database that does not notice
+
+Migrations are edited in place while this project is in development, which is right and which leaves
+one trap: on a database that already exists, an edited baseline changes no version number, so
+`migrate` reports success and the old schema stays. The test harness is safe from this - the framework
+fingerprints the build and rebuilds its slot whenever the crate recompiles, and a migration edit
+recompiles - but a persistent database is not: the dev file, and the container's Postgres volume.
+
+`schema:check` closes that. `build.rs` hashes the names and bytes of every migration source into the
+binary, the command records that fingerprint in a `schema_fingerprints` row the first time it runs,
+and every later run compares. A mismatch exits non-zero and says to recreate the database; a database
+with no recorded fingerprint gets its own line, because "records nothing" and "records something else"
+are different facts and the log should not claim a difference it did not measure.
+
+```sh
+cd server
+cargo run -- migrate
+cargo run -- schema:check     # exit 1 means: this database was built from different sources
+```
+
+The container runs both, in that order, in the one-shot `migrate` service, so a volume built from an
+older tree fails the service rather than starting the server on a stale schema.
+
 ## The Postgres pass
 
 The suite runs on SQLite, and one defect hid behind that: a duplicate check that only held where ids

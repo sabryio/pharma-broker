@@ -49,7 +49,10 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile.rewrite
-    command: ["pharma-broker", "migrate"]
+    # Migrate, then check that the schema in this volume was built from the tree in this image:
+    # an edited baseline is invisible to the version list, and a volume that outlives a rebuild is
+    # exactly where that stays hidden. Fails the service, so the server never starts on a stale schema.
+    command: ["sh", "-c", "pharma-broker migrate && pharma-broker schema:check"]
     environment: &app-env
       APP_ENV: production
       APP_DEBUG: "false"
