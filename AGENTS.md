@@ -109,3 +109,35 @@ docker compose -f docker-compose.rewrite.yaml logs -f server worker
 Nothing in this file has been built or run: the sandbox that wrote it has no Docker binary, no
 socket, and no route to the host's Model Runner. Treat the compose and both Dockerfiles as reviewed
 but unproven until someone runs the sequence above.
+
+### If the first run fails, it is one of these three
+
+Written down so the first person to run the compose can tell which failure they are looking at from
+the error itself, rather than by bisecting the stack.
+
+**1. `migrate` exits non-zero on a Postgres type or default.**
+Look for: `ERROR: type "..." does not exist`, `column ... cannot be cast automatically`, or
+`null value in column ... violates not-null constraint` during a `create table`.
+Means: the migrations have only ever run on SQLite. Postgres is their second engine, and a type, a
+default or an index definition that SQLite tolerated does not carry over. The fix belongs in the
+baseline migration that owns the table, not in a new one. The server never starts, because it waits
+for `migrate` to complete - so the UI will simply be absent.
+
+**2. The model is unreachable from inside the container.**
+Look for: readings failing with `AI_BASE_URL is not set`, a connection refused to
+`host.docker.internal:12434`, or an HTTP 404 from the model - and, on the AI-health screen, the
+"Nothing is reading the queue" card if the worker is the missing piece instead.
+Means: one of three things - Model Runner is not enabled in Docker Desktop, the container has no
+`host.docker.internal` route (check `extra_hosts: host.docker.internal:host-gateway`), or the base URL
+lost its `/engines/v1`. The 404 is the one that looks like a dead model and is a path.
+
+**3. The web image fails at `npm ci`.**
+Look for: `npm error code ENOENT ... /app/contract/package.json`, or a missing `@contract` module in
+the vite build.
+Means: the `contract` workspace is a sibling directory that has to be copied before `npm ci` runs, and
+a clean checkout is the only place that shows it. The fix is in the frontend Dockerfile's copy order,
+not in the lockfile.
+
+A fourth thing that is not a failure but looks like one: the app starts, serves the UI, accepts a
+webhook and produces nothing. That is the worker not running, and the AI-health screen says so in
+words. It is not on this list because the screen already names it.
