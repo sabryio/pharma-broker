@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import { formatDate } from '@/lib/format'
 
@@ -102,19 +102,42 @@ export interface DateFieldProps {
   disabled?: boolean
   /** Said under the field while it is empty and nothing is wrong yet. */
   hint?: string
+  /**
+   * What the form's validator objects to, when it does. It wins over the field's own reading: the
+   * contract's schema decides, and the parsing here only decides whether it can read the day at all.
+   */
+  error?: string | null
+  /** Called when the field loses focus, so the form can mark it touched. */
+  onBlur?: () => void
 }
 
-export function DateField({ value, onChange, label, disabled = false, hint }: DateFieldProps) {
+export function DateField({ value, onChange, label, disabled = false, hint, error, onBlur }: DateFieldProps) {
   const id = useId()
   const [text, setText] = useState(() => (value ? toTyped(value) : ''))
-  const [error, setError] = useState<string | null>(null)
+  const [ownError, setOwnError] = useState<string | null>(null)
+  const shown = error ?? ownError
   const words = strings()
+
+  // Follow the value when the form changes it from outside - a reset after a save, say. The ref is
+  // what keeps this from fighting the typing: a half-typed day also reports null, and clearing the
+  // text on every null would make the field impossible to fill.
+  const lastValue = useRef(value)
+
+  useEffect(() => {
+    if (value === lastValue.current) {
+      return
+    }
+
+    lastValue.current = value
+    setText(value ? toTyped(value) : '')
+    setOwnError(null)
+  }, [value])
 
   const commit = (next: string) => {
     setText(next)
 
     if (next.trim() === '') {
-      setError(null)
+      setOwnError(null)
       onChange(null)
 
       return
@@ -123,14 +146,14 @@ export function DateField({ value, onChange, label, disabled = false, hint }: Da
     const parsed = parseDay(next)
 
     if (parsed.ok) {
-      setError(null)
+      setOwnError(null)
       onChange(parsed.value)
 
       return
     }
 
     // A half-typed day is not an error yet: only a complete, unreadable one is.
-    setError(next.trim().length >= 8 ? (parsed.reason === 'impossible' ? words.impossible : words.shape) : null)
+    setOwnError(next.trim().length >= 8 ? (parsed.reason === 'impossible' ? words.impossible : words.shape) : null)
     onChange(null)
   }
 
@@ -147,16 +170,17 @@ export function DateField({ value, onChange, label, disabled = false, hint }: Da
         disabled={disabled}
         value={text}
         placeholder={words.hint}
-        aria-invalid={error !== null}
+        aria-invalid={shown !== null}
         aria-describedby={`${id}-note`}
         onChange={(event) => commit(event.target.value)}
+        onBlur={onBlur}
         className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
       />
       <p
         id={`${id}-note`}
-        className={error ? 'mt-1 block text-xs text-destructive' : 'mt-1 block text-xs text-muted-foreground'}
+        className={shown ? 'mt-1 block text-xs text-destructive' : 'mt-1 block text-xs text-muted-foreground'}
       >
-        {error ?? (value ? words.echo(formatDate(value)) : (hint ?? words.hint))}
+        {shown ?? (value ? words.echo(formatDate(value)) : (hint ?? words.hint))}
       </p>
     </div>
   )

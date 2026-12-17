@@ -18,6 +18,13 @@ export const Paginated = <Item extends z.ZodTypeAny>(item: Item) =>
     last_page: z.number().int(),
   })
 
+/** What marking a medication as a priority sends. The form validates with this schema, not a copy. */
+export const PriorityMedicationInput = z.object({
+  master_medication_id: z.number().int().positive('Choose a medication'),
+  // Absent means it was always a priority, which the row then says rather than inventing a start date.
+  active_from: z.string().optional(),
+})
+
 /** What a list route reads from its query string. `page` is 1-based. */
 export const PageInput = z.object({
   page: z.number().int().min(1).optional(),
@@ -318,12 +325,7 @@ export const contract = {
       .output(z.object({ data: z.array(PriorityMedication), total: z.number().int() })),
     create: oc
       .meta(openapi({ method: 'POST', path: '/api/priority-medications' }))
-      .input(
-        z.object({
-          master_medication_id: z.number().int().positive(),
-          active_from: z.string().optional(),
-        }),
-      )
+      .input(PriorityMedicationInput)
       .output(
         z.object({
           id: z.number().int(),
@@ -431,6 +433,7 @@ export type Contract = typeof contract
  */
 export type AuditEvent = z.infer<typeof AuditEvent>
 export type Stats = z.infer<typeof Stats>
+export type PriorityMedicationInput = z.infer<typeof PriorityMedicationInput>
 export type PageInput = z.infer<typeof PageInput>
 export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>
