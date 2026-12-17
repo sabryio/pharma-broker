@@ -92,7 +92,7 @@ pub async fn demo() -> laravel::Result<()> {
         // something nobody did.
 
         // One priority dated, one from the beginning.
-        tx.query(AssertSqlSafe("insert or ignore into priority_medications (id, master_medication_id, active_from, created_at, updated_at) values (10, 1, '2026-12-01', current_timestamp, current_timestamp)".to_owned())).statement().await?;
+        tx.query(AssertSqlSafe("insert or ignore into priority_medications (id, master_medication_id, active_from, created_at, updated_at) values (10, 1, '2026-12-01T00:00:00Z', current_timestamp, current_timestamp)".to_owned())).statement().await?;
         tx.query(AssertSqlSafe("insert or ignore into priority_medications (id, master_medication_id, active_from, created_at, updated_at) values (11, 2, null, current_timestamp, current_timestamp)".to_owned())).statement().await?;
 
         Ok(())
