@@ -1,11 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import {
   AlertCircle,
-  ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
   Loader2,
-  MoreHorizontal,
 } from 'lucide-react'
 import {
   createColumnHelper,
@@ -18,16 +16,8 @@ import type { Offer } from '@/schema/offer-request'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { OFFER_FILTERS, statusLabel, type OfferStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
-import { ReclassifyDialog } from '@/components/ui/reclassify-dialog'
 import { cn } from '@/lib/utils'
 import { useOffers } from '@/hooks/use-offers-requests'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
 
 export const Route = createFileRoute('/offers')({
   component: Offers,
@@ -36,10 +26,6 @@ export const Route = createFileRoute('/offers')({
 function Offers() {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
   const [status, setStatus] = useState<StatusFilter<OfferStatus>>('all')
-  const [reclassifyItem, setReclassifyItem] = useState<{
-    id: string
-    medication: string
-  } | null>(null)
 
   const { data, isLoading, isError, error } = useOffers({
     limit: pagination.pageSize,
@@ -88,36 +74,6 @@ function Offers() {
             >
               {statusLabel(status)}
             </Badge>
-          )
-        },
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: '',
-        cell: (info) => {
-          const offer = info.row.original
-          return (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() =>
-                    setReclassifyItem({
-                      id: offer.id,
-                      medication: offer.medication,
-                    })
-                  }
-                  className="gap-2 text-amber"
-                >
-                  <ArrowRightLeft className="w-4 h-4" />
-                  Convert to Request
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           )
         },
       }),
@@ -286,15 +242,6 @@ function Offers() {
         </div>
       </div>
 
-      {/* Reclassify Dialog */}
-      <ReclassifyDialog
-        open={!!reclassifyItem}
-        onOpenChange={(open) => !open && setReclassifyItem(null)}
-        itemId={reclassifyItem?.id ?? ''}
-        itemType="offer"
-        medication={reclassifyItem?.medication ?? ''}
-        onSuccess={() => setReclassifyItem(null)}
-      />
     </DashboardLayout>
   )
 }

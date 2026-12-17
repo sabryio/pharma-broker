@@ -2,14 +2,11 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { REQUEST_FILTERS, statusLabel, type RequestStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
-import { ReclassifyDialog } from '@/components/ui/reclassify-dialog'
 import {
   ChevronLeft,
   ChevronRight,
   Loader2,
   AlertCircle,
-  ArrowRightLeft,
-  MoreHorizontal,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useRequests } from '@/hooks/use-offers-requests'
@@ -20,13 +17,6 @@ import {
   flexRender,
   createColumnHelper,
 } from '@tanstack/react-table'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
 import type { Request } from '@/schema/offer-request'
 
 export const Route = createFileRoute('/requests')({
@@ -36,10 +26,6 @@ export const Route = createFileRoute('/requests')({
 function Requests() {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
   const [status, setStatus] = useState<StatusFilter<RequestStatus>>('all')
-  const [reclassifyItem, setReclassifyItem] = useState<{
-    id: string
-    medication: string
-  } | null>(null)
 
   const { data, isLoading, isError, error } = useRequests({
     limit: pagination.pageSize,
@@ -88,36 +74,6 @@ function Requests() {
             >
               {statusLabel(status)}
             </Badge>
-          )
-        },
-      }),
-      columnHelper.display({
-        id: 'actions',
-        header: '',
-        cell: (info) => {
-          const request = info.row.original
-          return (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreHorizontal className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() =>
-                    setReclassifyItem({
-                      id: request.id,
-                      medication: request.medication,
-                    })
-                  }
-                  className="gap-2 text-emerald"
-                >
-                  <ArrowRightLeft className="w-4 h-4" />
-                  Convert to Offer
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           )
         },
       }),
@@ -286,15 +242,6 @@ function Requests() {
         </div>
       </div>
 
-      {/* Reclassify Dialog */}
-      <ReclassifyDialog
-        open={!!reclassifyItem}
-        onOpenChange={(open) => !open && setReclassifyItem(null)}
-        itemId={reclassifyItem?.id ?? ''}
-        itemType="request"
-        medication={reclassifyItem?.medication ?? ''}
-        onSuccess={() => setReclassifyItem(null)}
-      />
     </DashboardLayout>
   )
 }

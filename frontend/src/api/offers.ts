@@ -89,38 +89,3 @@ export async function reclassifyItem(
 export async function getItem(itemType: ItemType, id: string): Promise<ItemSummary> {
   throw new Error(`item lookup is not on the contract yet: ${itemType} ${id}`)
 }
-
-// ============================================================================
-// Re-parse API
-// ============================================================================
-
-export interface ReparseRequest {
-  itemId: string
-  itemType: ItemType
-  reparsedBy: string
-  hint?: string
-  /** Correction feedback explaining what the AI got wrong */
-  correction?: string
-}
-
-export interface ReparseResponse {
-  success: boolean
-  itemId: string
-  itemType: ItemType
-  previousMedication: string
-  newMedication: string
-  aiConfidence: number
-  message: string
-}
-
-/**
- * Ask the reader to read one message again with a hint. Needs the re-parse procedure on the
- * contract, which reuses the AI seam that already exists server-side.
- */
-export async function reparseItem(
-  request: ReparseRequest,
-): Promise<ReparseResponse> {
-  throw new Error(
-    `re-parse is not on the contract yet: ${request.itemType} ${request.itemId}`,
-  )
-}

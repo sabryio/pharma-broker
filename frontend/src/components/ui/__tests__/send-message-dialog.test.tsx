@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const mutateAsync = vi.fn(async () => undefined)
+const mutateAsync = vi.fn(async (input: { recipient_jid: string; content: string }) => {
+  void input
+})
 
 vi.mock('@/hooks/use-send-message', () => ({
   useSendMessage: (options: { onSuccess?: (id: string) => void } = {}) => ({

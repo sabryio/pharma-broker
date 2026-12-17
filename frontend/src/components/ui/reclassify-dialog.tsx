@@ -1,3 +1,6 @@
+// The route behind this dialog does not exist yet: the move between offers and requests is a server
+// slice of its own (see PROGRESS). Nothing mounts this component until then, and the row menus that
+// used to open it are gone rather than offering an action that answers with a developer sentence.
 'use client'
 
 import { useState } from 'react'
