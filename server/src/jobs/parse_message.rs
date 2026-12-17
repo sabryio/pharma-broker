@@ -1,5 +1,6 @@
 use laravel::config::Section;
 use laravel::model::create;
+use laravel::prelude::*;
 use laravel::queue::{Queueable, job};
 
 use crate::actions::read_message;
@@ -33,6 +34,17 @@ impl ParseMessage {
         // reparse of a copy, or a sweep that re-dispatches one, would buy a second model call and
         // write a second offer for one thing the shop said once.
         if message.reading_message_id.is_some() {
+            return Ok(());
+        }
+
+        // The same question asked again here, and this is the copy that matters: two deliveries that
+        // land at the same instant can both find no earlier message, because on a database whose ids
+        // come from a sequence the earlier row is not visible until it commits. By the time this
+        // reader runs, both rows are committed, so the later one sees its sibling and steps aside -
+        // which is what stops the race costing a second model call and a second offer.
+        if let Some(owner) = earlier_sibling(&message).await? {
+            link_to_owner(message.id, owner).await?;
+
             return Ok(());
         }
 
@@ -84,4 +96,43 @@ impl ParseMessage {
 
         Ok(())
     }
+}
+
+/// How long a copy may still join an earlier post. The same twelve hours the ingest uses: the window
+/// decides what counts as the same post, and both places have to agree on it.
+const REUSE_WINDOW_HOURS: i64 = 12;
+
+/// The earlier message carrying this fingerprint, if there is one inside the window.
+async fn earlier_sibling(message: &Message) -> laravel::Result<Option<i64>> {
+    let Some(fingerprint) = message.fingerprint.as_deref() else {
+        return Ok(None);
+    };
+
+    let cutoff = laravel::now().minus(REUSE_WINDOW_HOURS.hours());
+
+    let earlier = Message::query()
+        .filter(Message::fingerprint.eq(fingerprint))
+        .filter(Message::id.lt(message.id))
+        .filter(Message::created_at.ge(cutoff))
+        .order_by(Message::id.asc())
+        .first()
+        .await?;
+
+    Ok(earlier.map(|row| row.id))
+}
+
+/// Point this message at the post that owns it, so the copy says what it is.
+async fn link_to_owner(message_id: i64, owner_id: i64) -> laravel::Result<()> {
+    laravel::db::transaction(async |tx| {
+        tx.query(laravel::db::AssertSqlSafe(
+            "update messages set reading_message_id = ? where id = ?".to_owned(),
+        ))
+        .bind(owner_id)
+        .bind(message_id)
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
 }

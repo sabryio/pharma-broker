@@ -1225,3 +1225,110 @@ async fn reclassifying_an_offer_moves_it_and_records_what_it_cost(app: Applicati
         "the record says what it cost: {detail}"
     );
 }
+
+#[laravel::test]
+async fn a_copy_that_raced_its_owner_steps_aside_when_the_reader_runs(app: Application) {
+    // The simultaneous case: two deliveries land together, and on a database whose ids come from a
+    // sequence the earlier row is not visible to the later one's lookup until it commits, so both
+    // can decide they are the owner. By the time the reader runs, both are committed - so the reader
+    // asks again, and the later one steps aside instead of buying a second model call.
+    //
+    // Built by hand because this database assigns ids at commit under one writer, so the race cannot
+    // be produced from two requests here; the state it leaves behind can be produced exactly.
+    let owner_body = delivery("wamid-90", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &owner_body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .body(owner_body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 1).await;
+    drain_owner().await;
+
+    let owner_id: i64 = message_ids().await.first().copied().unwrap_or(0);
+
+    // The copy, inserted with the same fingerprint and no link - exactly what the race leaves.
+    let copy_id: i64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select fingerprint from messages where id = ?".to_owned(),
+            ))
+            .bind(owner_id)
+            .select()
+            .await?;
+
+        let fingerprint: String = rows
+            .first()
+            .map(|row| row.try_get::<String>("fingerprint"))
+            .transpose()?
+            .unwrap_or_default();
+
+        tx.query(AssertSqlSafe(
+            "insert into messages (external_id, direction, peer, chat, kind, body, fingerprint, \
+             participant_id, chat_id, created_at, updated_at) values ('wamid-91-race', 'in', \
+             'group-b@g.us', 'group-b@g.us', 'text', 'متوفر اوجمنتين 20 علبه سعر 95', ?, 1, 1, \
+             '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ))
+        .bind(fingerprint)
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from messages".to_owned()))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()
+            .map(|id| id.unwrap_or(0))
+    })
+    .await
+    .unwrap_or(0);
+
+    assert!(
+        copy_id > owner_id,
+        "the copy must be the later row for this to mean anything"
+    );
+
+    let _ = (app::jobs::ParseMessage { message_id: copy_id }).dispatch().await;
+
+    // One offer, and the copy now points at its owner. Red if the reader stops asking again - the
+    // copy would be read and the shop would see the same post twice.
+    let offers: u64 = laravel::db::table("offers").count().await.unwrap();
+    assert_eq!(offers, 1, "a copy that raced its owner must not be read");
+
+    let linked: i64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select coalesce(reading_message_id, 0) as owner from messages where id = ?".to_owned(),
+            ))
+            .bind(copy_id)
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("owner"))
+            .transpose()
+            .map(|owner| owner.unwrap_or(0))
+    })
+    .await
+    .unwrap_or(0);
+
+    assert_eq!(linked, owner_id, "the copy points at the post that owns it");
+}
+
+/// Read the owner that is already there, so the copy in the next step meets a read post.
+async fn drain_owner() {
+    for id in message_ids().await {
+        let _ = (app::jobs::ParseMessage { message_id: id }).dispatch().await;
+    }
+}
