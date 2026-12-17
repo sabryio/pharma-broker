@@ -25,6 +25,13 @@ export const PriorityMedicationInput = z.object({
   active_from: z.string().optional(),
 })
 
+/** What reviewing a match sends. The review form validates with the same schema the route declares. */
+export const MatchReviewInput = z.object({
+  status: z.enum(['pending', 'confirmed', 'rejected']),
+  // The reviewer's words, when they wrote any. A note is for the record, never required.
+  notes: z.string().max(500, 'A note can be at most 500 characters').optional(),
+})
+
 /** What a list route reads from its query string. `page` is 1-based. */
 export const PageInput = z.object({
   page: z.number().int().min(1).optional(),
@@ -360,13 +367,7 @@ export const contract = {
       .output(z.object({ added: z.number().int() })),
     review: oc
       .meta(openapi({ method: 'PATCH', path: '/api/matches/{match}' }))
-      .input(
-        z.object({
-          match: z.coerce.number().int().positive(),
-          status: z.enum(['pending', 'confirmed', 'rejected']),
-          notes: z.string().optional(),
-        }),
-      )
+      .input(MatchReviewInput.extend({ match: z.coerce.number().int().positive() }))
       .output(MatchReviewResult),
   },
   messages: {
@@ -434,6 +435,7 @@ export type Contract = typeof contract
 export type AuditEvent = z.infer<typeof AuditEvent>
 export type Stats = z.infer<typeof Stats>
 export type PriorityMedicationInput = z.infer<typeof PriorityMedicationInput>
+export type MatchReviewInput = z.infer<typeof MatchReviewInput>
 export type PageInput = z.infer<typeof PageInput>
 export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>

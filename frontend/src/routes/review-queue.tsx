@@ -1,11 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Check, Loader2, Pencil, Plus, X } from 'lucide-react'
+import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
+import { MatchReviewInput as reviewSchema, type MatchRow } from '@contract/contract'
 import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
 import { useAddAlias, useAliases, useCreateMaster, useMasters, useRenameMaster } from '@/hooks/use-curation'
 import { useMatches, useReviewMatch } from '@/hooks/use-matches'
+import { firstIssue } from '@/lib/form'
 import { formatDateTime } from '@/lib/format'
 
 /** A side as one line: the quantity, and the price when the post named one. */
@@ -40,101 +43,109 @@ function ReviewQueue() {
 
 function PendingMatches() {
   const { data, isLoading, error } = useMatches({ status: 'pending', perPage: 50 })
-  const review = useReviewMatch()
-  const [notes, setNotes] = useState<Record<number, string>>({})
-
-  const decide = (id: number, status: 'confirmed' | 'rejected') => {
-    review.mutate(
-      { id, status, notes: notes[id]?.trim() ? notes[id].trim() : undefined },
-      {
-        onSuccess: () => toast.success(status === 'confirmed' ? 'Match confirmed' : 'Match rejected'),
-        onError: (failure) =>
-          toast.error(failure instanceof Error ? failure.message : 'Could not record the review'),
-      },
-    )
-  }
 
   const matches = data?.matches ?? []
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-foreground">
-        Waiting for a decision
-        {data && data.total > 0 && <span className="ml-2 text-sm text-teal">({data.total})</span>}
-      </h2>
-
-      <div className="glass-card overflow-hidden rounded-xl">
-        {isLoading ? (
-          <div className="flex h-40 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-teal" />
-          </div>
-        ) : error ? (
-          <div className="flex h-40 flex-col items-center justify-center gap-3">
-            <AlertCircle className="h-10 w-10 text-destructive" />
-            <p className="text-muted-foreground">
-              {error instanceof Error ? error.message : 'Could not load the queue'}
-            </p>
-          </div>
-        ) : matches.length === 0 ? (
-          <div className="flex h-40 items-center justify-center px-6 text-center">
-            <p className="text-muted-foreground">
-              Nothing is waiting. Every pairing the matcher made has been confirmed or rejected.
-            </p>
-          </div>
-        ) : (
-          <ul className="divide-y divide-border/50">
-            {matches.map((match) => (
-              <li key={match.id} className="space-y-3 px-6 py-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">
-                      {match.offer?.medication_name ?? match.request?.medication_name ?? '—'}
-                      <span className="ml-3 text-xs text-muted-foreground">score {match.score}</span>
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Offer: {match.offer ? sideLine(match.offer.quantity ?? null, match.offer.price ?? null, 'at') : 'gone'}
-                      <span className="mx-2">·</span>
-                      Request:{' '}
-                      {match.request ? sideLine(match.request.quantity ?? null, match.request.target_price ?? null, 'up to') : 'gone'}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Paired {formatDateTime(match.created_at)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => decide(match.id, 'confirmed')}
-                      disabled={review.isPending}
-                    >
-                      <Check className="mr-2 h-4 w-4" />
-                      Confirm
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => decide(match.id, 'rejected')}
-                      disabled={review.isPending}
-                    >
-                      <X className="mr-2 h-4 w-4" />
-                      Reject
-                    </Button>
-                  </div>
-                </div>
-                <input
-                  value={notes[match.id] ?? ''}
-                  onChange={(event) =>
-                    setNotes((current) => ({ ...current, [match.id]: event.target.value }))
-                  }
-                  placeholder="Note for the record (optional)"
-                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <h2 className="text-lg font-semibold text-foreground">Awaiting review</h2>
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading the queue</p>
+      ) : error ? (
+        <p className="text-sm text-destructive">
+          {error instanceof Error ? error.message : 'Could not read the queue'}
+        </p>
+      ) : matches.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Nothing is waiting. Run the matcher from the matches page to pair the offers and requests.
+        </p>
+      ) : (
+        <ul className="space-y-3">
+          {matches.map((match) => (
+            <MatchReview key={match.id} match={match} />
+          ))}
+        </ul>
+      )}
     </section>
+  )
+}
+
+/**
+ * One pairing and its decision.
+ *
+ * The note is a form field and the decision is the button pressed, so the form holds both: pressing
+ * Confirm or Reject sets the status and submits, which means the note and the decision travel
+ * together and the reviewer never has to remember to save one before the other.
+ */
+function MatchReview({ match }: { match: MatchRow }) {
+  const review = useReviewMatch()
+
+  const form = useForm({
+    defaultValues: { status: 'pending' as 'pending' | 'confirmed' | 'rejected', notes: '' },
+    validators: {
+      onChange: ({ value }) => firstIssue(reviewSchema, value),
+    },
+    onSubmit: async ({ value }) => {
+      try {
+        await review.mutateAsync({
+          id: match.id,
+          status: value.status,
+          notes: value.notes.trim() ? value.notes.trim() : undefined,
+        })
+        toast.success(value.status === 'confirmed' ? 'Match confirmed' : 'Match rejected')
+      } catch (failure) {
+        toast.error(failure instanceof Error ? failure.message : 'Could not record the review')
+      }
+    },
+  })
+
+  const decide = (status: 'confirmed' | 'rejected') => {
+    form.setFieldValue('status', status)
+    void form.handleSubmit()
+  }
+
+  return (
+    <li className="glass-card space-y-3 rounded-xl p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-foreground">
+            {match.offer?.medication_name ?? 'The offer is gone'}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {sideLine(match.offer?.quantity ?? null, match.offer?.price ?? null, 'at')} against{' '}
+            {sideLine(match.request?.quantity ?? null, match.request?.target_price ?? null, 'up to')}
+          </p>
+          <p className="text-xs text-muted-foreground">Score {match.score} · paired {formatDateTime(match.created_at)}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => decide('confirmed')} disabled={review.isPending}>
+            <Check className="mr-2 h-4 w-4" />
+            Confirm
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => decide('rejected')} disabled={review.isPending}>
+            <X className="mr-2 h-4 w-4" />
+            Reject
+          </Button>
+        </div>
+      </div>
+
+      <form.Field name="notes">
+        {(field) => (
+          <div>
+            <input
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+              onBlur={field.handleBlur}
+              placeholder="Note for the record (optional)"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+            />
+            {field.state.meta.errors.length > 0 && (
+              <p className="mt-1 text-xs text-destructive">{field.state.meta.errors[0]}</p>
+            )}
+          </div>
+        )}
+      </form.Field>
+    </li>
   )
 }
 
