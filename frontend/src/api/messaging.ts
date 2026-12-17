@@ -1,4 +1,4 @@
-import { contractClient } from './contract'
+import { contract } from './contract'
 
 /**
  * Request body for sending a WhatsApp message
@@ -33,7 +33,7 @@ export interface SendMessageResponse {
 export async function sendMessage(
   request: SendMessageRequest,
 ): Promise<SendMessageResponse> {
-  const result = await contractClient.messages.send({
+  const result = await contract().messages.send({
     to: request.recipient_jid,
     text: request.content,
     idempotency_key: request.reference_id,
