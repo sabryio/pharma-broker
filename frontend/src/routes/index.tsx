@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { AlertCircle, ArrowRightLeft, FileText, Loader2, MessageSquareText, Sparkles } from 'lucide-react'
 import { ProgressRing } from '@/components/custom-ui/progress-ring'
 import { StatCard } from '@/components/custom-ui/stat-card'
+import { SeriesChart } from '@/components/dashboard/series-chart'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useAuditEvents } from '@/hooks/use-audit-events'
 import { useStats } from '@/hooks/use-stats'
@@ -74,6 +75,14 @@ function Dashboard() {
                 icon={MessageSquareText}
                 variant="default"
               />
+            </div>
+
+            <div className="glass-card rounded-xl border border-border p-5">
+              <div className="mb-3 flex items-baseline justify-between">
+                <h2 className="text-sm font-medium text-muted-foreground">Offers and requests, last 14 days</h2>
+                <span className="text-xs text-muted-foreground">Days as this shop counts them</span>
+              </div>
+              <SeriesChart days={stats.series.days} />
             </div>
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
