@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils'
 import { Link, useLocation } from '@tanstack/react-router'
 import {
+  Bot,
   Activity,
   ArrowRightLeft,
   Brain,
@@ -26,6 +27,7 @@ const navItems = [
   { title: 'Raw Messages', icon: MessageSquareText, path: '/raw-messages' },
   { title: 'AI Parsing', icon: Brain, path: '/parsing-review' },
   { title: 'Review Queue', icon: ClipboardCheck, path: '/review-queue' },
+  { title: 'AI Supervision', icon: Bot, path: '/supervision' },
   { title: 'AI Health', icon: Activity, path: '/ai-health' },
   { title: 'Matches', icon: Sparkles, path: '/matches' },
   { title: 'Groups', icon: Users, path: '/groups' },

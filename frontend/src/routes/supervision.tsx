@@ -1,300 +1,141 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
-import { toast } from 'sonner'
-import {
-  Bot,
-  Activity,
-  Settings,
-  History,
-  Loader2,
-  AlertTriangle,
-  RefreshCw,
-} from 'lucide-react'
-
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { AlertCircle, Check, Loader2, X } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
-import {
-  SupervisionStatsPanel,
-  LiveFeedPanel,
-  ConfigPanel,
-  AuditHistoryPanel,
-} from '@/components/supervision'
-import {
-  useSupervisionStats,
-  useSupervisionConfig,
-  useUpdateSupervisionConfig,
-  useSupervisionAudit,
-  useOverrideDecision,
-  usePauseSystem,
-  useResumeSystem,
-  useSupervisionWebSocket,
-} from '@/hooks/use-supervision'
-import type { AuditQueryParams, AutoApproveConfig } from '@/schema/supervision'
-import { cn } from '@/lib/utils'
+import { useAuditEvents } from '@/hooks/use-audit-events'
+import { useStats } from '@/hooks/use-stats'
+import { describeAction, describeSubject } from '@/lib/audit'
+import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/supervision')({
-  component: SupervisionDashboard,
+  component: Supervision,
 })
 
-type TabId = 'live' | 'config' | 'audit'
-
 /**
- * AI Supervision Dashboard
- * Requirements: 3.1, 3.2, 3.4, 3.5
+ * What this app decided, and who decided it.
+ *
+ * Rebuilt on the audit feed: the screen that used to live here read three endpoints that were never
+ * built (stats, config, audit-log), so every panel errored. Everything on it now comes from
+ * `GET /api/stats` and the audit feed - counts the server computes and decisions it recorded - and
+ * nothing here claims to supervise a model that is not running. The AI health screen is where "is a
+ * model configured" belongs, and it says so plainly.
  */
-export default function SupervisionDashboard() {
-  const [activeTab, setActiveTab] = useState<TabId>('live')
-  const [auditFilters, setAuditFilters] = useState<AuditQueryParams>({
-    limit: 20,
-    offset: 0,
-  })
+function Supervision() {
+  const { data: stats, isLoading: counting, error: statsError } = useStats()
+  const { data: decisions, isLoading: reading, error: feedError } = useAuditEvents()
 
-  // Data fetching hooks
-  const {
-    data: stats,
-    isLoading: statsLoading,
-    error: statsError,
-    refetch: refetchStats,
-  } = useSupervisionStats()
-
-  const {
-    data: configData,
-    isLoading: configLoading,
-    refetch: refetchConfig,
-  } = useSupervisionConfig()
-
-  const {
-    data: auditData,
-    isLoading: auditLoading,
-    refetch: refetchAudit,
-  } = useSupervisionAudit(auditFilters)
-
-  // Mutation hooks
-  const updateConfig = useUpdateSupervisionConfig()
-  const overrideDecision = useOverrideDecision()
-  const pauseSystem = usePauseSystem()
-  const resumeSystem = useResumeSystem()
-
-  // WebSocket for real-time updates
-  const { isConnected, liveFeed, clearFeed } = useSupervisionWebSocket({
-    onAutoApproved: () => {
-      toast.success('Match auto-approved by AI')
-    },
-    onOverridden: () => {
-      toast.info('AI decision overridden')
-    },
-    onPaused: (event) => {
-      toast.warning(`Auto-approve paused: ${event.reason}`)
-    },
-    onResumed: () => {
-      toast.success('Auto-approve resumed')
-    },
-    onBlocked: (event) => {
-      toast.error(`Match blocked: ${event.blockReason}`)
-    },
-  })
-
-  // Handlers
-  const handlePause = () => {
-    pauseSystem.mutate('Manual pause by supervisor', {
-      onSuccess: () => {
-        toast.success('Auto-approve system paused')
-        refetchStats()
-      },
-      onError: (error) => {
-        toast.error(`Failed to pause: ${error.message}`)
-      },
-    })
-  }
-
-  const handleResume = () => {
-    resumeSystem.mutate(undefined, {
-      onSuccess: () => {
-        toast.success('Auto-approve system resumed')
-        refetchStats()
-      },
-      onError: (error) => {
-        toast.error(`Failed to resume: ${error.message}`)
-      },
-    })
-  }
-
-  const handleConfigSave = (config: AutoApproveConfig) => {
-    updateConfig.mutate(config, {
-      onSuccess: () => {
-        toast.success('Configuration saved')
-        refetchConfig()
-        refetchStats()
-      },
-      onError: (error) => {
-        toast.error(`Failed to save: ${error.message}`)
-      },
-    })
-  }
-
-  const handleOverride = (matchId: string, reason: string) => {
-    overrideDecision.mutate(
-      { matchId, reason },
-      {
-        onSuccess: () => {
-          toast.success('Decision overridden')
-          refetchStats()
-          refetchAudit()
-        },
-        onError: (error) => {
-          toast.error(`Failed to override: ${error.message}`)
-        },
-      },
-    )
-  }
-
-  // Loading state
-  if (statsLoading && !stats) {
-    return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex flex-col items-center gap-4">
-            <Loader2 className="w-8 h-8 text-teal animate-spin" />
-            <p className="text-muted-foreground">
-              Loading supervision dashboard...
-            </p>
-          </div>
-        </div>
-      </DashboardLayout>
-    )
-  }
-
-  // Error state
-  if (statsError) {
-    return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center min-h-[400px]">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <div className="p-4 rounded-full bg-red-500/10">
-              <AlertTriangle className="w-8 h-8 text-red-400" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-foreground mb-1">
-                Failed to load supervision data
-              </h2>
-              <p className="text-muted-foreground text-sm mb-4">
-                {statsError.message}
-              </p>
-              <button
-                onClick={() => refetchStats()}
-                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-teal hover:bg-teal/80 text-white transition-colors mx-auto"
-              >
-                <RefreshCw className="w-4 h-4" />
-                Retry
-              </button>
-            </div>
-          </div>
-        </div>
-      </DashboardLayout>
-    )
-  }
-
-  const tabs: { id: TabId; label: string; icon: typeof Activity }[] = [
-    { id: 'live', label: 'Live Activity', icon: Activity },
-    { id: 'config', label: 'Configuration', icon: Settings },
-    { id: 'audit', label: 'Audit History', icon: History },
-  ]
+  const reviewed = (stats?.matches_confirmed ?? 0) + (stats?.matches_rejected ?? 0)
+  const rate = reviewed === 0 ? null : Math.round(((stats?.matches_confirmed ?? 0) / reviewed) * 100)
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-teal/20">
-                <Bot className="w-6 h-6 text-teal" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-bold text-foreground">
-                  AI Supervision
-                </h1>
-                <p className="text-muted-foreground">
-                  Monitor and control AI auto-approval decisions
-                </p>
-              </div>
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">AI Supervision</h1>
+          <p className="text-muted-foreground">What the app decided, and who decided it</p>
+        </div>
+
+        {(counting || reading) && (
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Reading the record
+          </div>
+        )}
+
+        {(statsError || feedError) && (
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-destructive">
+            <AlertCircle className="h-5 w-5" />
+            <span>
+              {(statsError ?? feedError) instanceof Error
+                ? (statsError ?? feedError)!.message
+                : 'Could not read the record'}
+            </span>
+          </div>
+        )}
+
+        {stats && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="glass-card rounded-xl border border-border p-5">
+              <p className="text-sm text-muted-foreground">Awaiting review</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{stats.matches_pending}</p>
+              <Link to="/review-queue" className="mt-2 inline-block text-xs text-teal hover:underline">
+                Open the review queue
+              </Link>
+            </div>
+
+            <div className="glass-card rounded-xl border border-border p-5">
+              <p className="text-sm text-muted-foreground">Decisions made</p>
+              <p className="mt-1 flex items-baseline gap-3 text-3xl font-bold text-foreground">
+                {reviewed}
+                <span className="text-sm font-normal text-muted-foreground">
+                  <Check className="mr-1 inline h-3.5 w-3.5 text-teal" />
+                  {stats.matches_confirmed}
+                  <X className="ml-3 mr-1 inline h-3.5 w-3.5 text-destructive" />
+                  {stats.matches_rejected}
+                </span>
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {rate === null ? 'No match reviewed yet' : `${rate}% of reviewed matches were confirmed`}
+              </p>
+            </div>
+
+            <div className="glass-card rounded-xl border border-border p-5">
+              <p className="text-sm text-muted-foreground">Recorded events</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{decisions?.length ?? 0}</p>
+              <Link to="/audit" className="mt-2 inline-block text-xs text-teal hover:underline">
+                Read the whole feed
+              </Link>
             </div>
           </div>
-        </div>
-
-        {/* Stats Panel */}
-        {stats && (
-          <SupervisionStatsPanel
-            stats={stats}
-            isLoading={pauseSystem.isPending || resumeSystem.isPending}
-            onPause={handlePause}
-            onResume={handleResume}
-          />
         )}
 
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-white/5 w-fit">
-          {tabs.map((tab) => {
-            const TabIcon = tab.icon
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
-                  activeTab === tab.id
-                    ? 'bg-teal text-white shadow-lg shadow-teal/20'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <TabIcon className="w-4 h-4" />
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-foreground">The last decisions</h2>
 
-        {/* Tab Content */}
-        {activeTab === 'live' && (
-          <LiveFeedPanel
-            items={liveFeed}
-            isConnected={isConnected}
-            onOverride={handleOverride}
-            onClear={clearFeed}
-          />
-        )}
+          {decisions && decisions.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Nothing has been decided yet. Confirming or rejecting a match writes the first line here.
+            </p>
+          )}
 
-        {activeTab === 'config' && configData && (
-          <ConfigPanel
-            config={configData.config}
-            onSave={handleConfigSave}
-            isSaving={updateConfig.isPending}
-          />
-        )}
+          {decisions && decisions.length > 0 && (
+            <div className="overflow-hidden rounded-lg border border-border bg-card">
+              <table className="w-full text-sm">
+                <thead className="border-b border-border bg-muted/50 text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">When</th>
+                    <th className="px-4 py-3 font-medium">Who</th>
+                    <th className="px-4 py-3 font-medium">What</th>
+                    <th className="px-4 py-3 font-medium">Note</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {decisions.slice(0, 10).map((event) => (
+                    <tr key={event.id} className="border-b border-border/50 last:border-0">
+                      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                        {formatDateTime(event.created_at)}
+                      </td>
+                      <td className="px-4 py-3">
+                        {event.actor_name ?? <span className="text-muted-foreground">the system</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div>{describeAction(event.action)}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {describeSubject(event.subject_type, event.subject_id)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">{event.detail ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-        {activeTab === 'config' && configLoading && (
-          <div className="glass-card rounded-xl p-8 text-center">
-            <Loader2 className="w-6 h-6 mx-auto mb-2 text-teal animate-spin" />
-            <p className="text-muted-foreground">Loading configuration...</p>
-          </div>
-        )}
-
-        {activeTab === 'audit' && auditData && (
-          <AuditHistoryPanel
-            entries={auditData.entries}
-            total={auditData.total}
-            isLoading={auditLoading}
-            filters={auditFilters}
-            onFiltersChange={setAuditFilters}
-            onRefresh={refetchAudit}
-          />
-        )}
-
-        {activeTab === 'audit' && auditLoading && !auditData && (
-          <div className="glass-card rounded-xl p-8 text-center">
-            <Loader2 className="w-6 h-6 mx-auto mb-2 text-teal animate-spin" />
-            <p className="text-muted-foreground">Loading audit history...</p>
-          </div>
-        )}
+        <p className="text-xs text-muted-foreground">
+          Every figure here is counted by the server from the tables the lists read, and every line in
+          the feed is a decision it recorded with the person who made it.
+        </p>
       </div>
     </DashboardLayout>
   )
