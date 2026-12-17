@@ -414,6 +414,12 @@ export const contract = {
       .input(ListInput)
       .output(Paginated(Offer)),
   },
+  session: {
+    show: oc
+      .meta(openapi({ method: 'GET', path: '/api/session' }))
+      .input(z.object({}))
+      .output(z.object({ name: z.string(), email: z.string() })),
+  },
   stats: {
     get: oc
       .meta(openapi({ method: 'GET', path: '/api/stats' }))

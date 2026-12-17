@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { AppSidebar } from './app-sidebar'
 import { Bell, Search, User } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { useSession } from '@/hooks/use-session'
 
 interface DashboardLayoutProps {
   children: ReactNode
@@ -34,7 +35,7 @@ interface HeaderAction {
   onClick?: () => void
 }
 
-function DashboardHeader() {
+export function DashboardHeader() {
   const headerActions: HeaderAction[] = [
     {
       id: 'notifications',
@@ -43,9 +44,16 @@ function DashboardHeader() {
     },
   ]
 
+  const session = useSession()
+
+  // The name the server holds for the session, or the address it was signed in with. A constant here
+  // would be a person on a screen that nobody checks, which is worse than a blank.
+  const name = session.data?.name?.trim() || session.data?.email?.trim() || ''
+  const detail = session.data?.name?.trim() ? (session.data?.email?.trim() ?? '') : ''
+
   const userProfile: UserProfile = {
-    name: 'Admin User',
-    region: 'Cairo Region',
+    name,
+    detail,
     icon: User,
   }
 
@@ -101,16 +109,16 @@ function HeaderActionButton({
 
 interface UserProfile {
   name: string
-  region: string
+  detail: string
   icon: React.ComponentType<{ className?: string }>
 }
 
-function UserBlock({ name, region, icon: Icon }: UserProfile) {
+function UserBlock({ name, detail, icon: Icon }: UserProfile) {
   return (
     <div className="flex items-center gap-3 pl-4 border-l border-border">
       <div className="text-right">
-        <p className="text-sm font-medium text-foreground">{name}</p>
-        <p className="text-xs text-muted-foreground">{region}</p>
+        {name && <p className="text-sm font-medium text-foreground">{name}</p>}
+        {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
       </div>
 
       <div className="w-9 h-9 rounded-full bg-linear-to-br from-teal/20 to-emerald/20 border border-teal/30 flex items-center justify-center">

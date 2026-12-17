@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    ai_health, curation, matches, messages, offers, people, priority_medications, requests, weights,
+    ai_health, curation, matches, messages, offers, people, priority_medications, requests, session, weights,
 };
 
 /// Which framework build this is, so a deploy can be identified from outside.
@@ -17,6 +17,7 @@ pub async fn version() -> Json<serde_json::Value> {
 pub fn routes(route: &mut Router) {
     route.prefix("/api").middleware(Authenticate).group(|route| {
         route.get("/version", version);
+        route.get("/session", session::show);
         route.get("/ai/health", ai_health::show);
         route.get("/messages", messages::index);
         route.post("/messages/text", messages::store);
