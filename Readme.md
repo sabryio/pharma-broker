@@ -13,7 +13,6 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero_banner.png" alt="PharmaBroker Hero" width="800"/>
 </p>
 
 <p align="center">

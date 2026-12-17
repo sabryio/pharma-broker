@@ -15,7 +15,6 @@
 </p>
 
 <p align="center">
-  <img src="assets/hero_banner.png" alt="بانر فارما بروكر" width="800"/>
 </p>
 
 <p align="center">
