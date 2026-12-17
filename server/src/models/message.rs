@@ -6,8 +6,6 @@ pub struct Message {
     pub id: i64,
     /// The gateway's own message id. Unique, because webhook deliveries retry.
     pub external_id: String,
-    /// Which linked WhatsApp session delivered it.
-    pub session_key: String,
     pub group_jid: String,
     pub group_name: Option<String>,
     pub sender_jid: Option<String>,

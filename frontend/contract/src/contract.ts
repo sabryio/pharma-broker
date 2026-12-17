@@ -24,7 +24,6 @@ export const Listing = z.object({
 export const Message = z.object({
   id: z.number().int(),
   external_id: z.string(),
-  session_key: z.string(),
   group_jid: z.string(),
   group_name: z.string().nullable(),
   sender_jid: z.string().nullable(),

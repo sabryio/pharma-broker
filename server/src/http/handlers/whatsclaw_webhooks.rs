@@ -1,10 +1,8 @@
-use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::config::Whatsclaw;
 use crate::jobs::ParseMessage;
 use crate::models::Message;
 
@@ -13,8 +11,6 @@ use crate::models::Message;
 /// group name or a text-less message never drops a delivery (docs/rewrite/02-whatsclaw-gap.md).
 #[derive(Debug, Deserialize)]
 struct Delivery {
-    #[serde(default)]
-    session: Option<String>,
     message: Inbound,
 }
 
@@ -39,10 +35,7 @@ struct Inbound {
     timestamp: Option<i64>,
 }
 
-pub async fn store(
-    whatsclaw: Section<Whatsclaw>,
-    request: Request,
-) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(request: Request) -> laravel::Result<Json<serde_json::Value>> {
     let body = request.content().cloned().unwrap_or_default();
 
     let Ok(delivery) = serde_json::from_slice::<Delivery>(&body) else {
@@ -66,10 +59,6 @@ pub async fn store(
 
     let stored = create!(Message {
         external_id: &message.id,
-        session_key: delivery
-            .session
-            .as_deref()
-            .unwrap_or(&whatsclaw.session_key),
         group_jid: &group_jid,
         group_name: message.group_name.clone(),
         sender_jid: message.sender_jid.clone(),
