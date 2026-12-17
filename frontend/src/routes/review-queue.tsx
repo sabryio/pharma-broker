@@ -2,7 +2,13 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Check, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
-import { MatchReviewInput as reviewSchema, type MatchRow } from '@contract/contract'
+import {
+  MasterMedicationInput as masterSchema,
+  MatchReviewInput as reviewSchema,
+  MedicationAliasInput as aliasSchema,
+  type MasterMedicationInput,
+  type MatchRow,
+} from '@contract/contract'
 import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
@@ -152,27 +158,22 @@ function MatchReview({ match }: { match: MatchRow }) {
 function CurationPanel() {
   const { data: masters, isLoading, error } = useMasters()
   const createMaster = useCreateMaster()
-  const [name, setName] = useState('')
-  const [form, setForm] = useState('')
 
-  const submit = () => {
-    if (!name.trim()) {
-      return
-    }
-
-    createMaster.mutate(
-      { name: name.trim(), form: form.trim() || undefined },
-      {
-        onSuccess: () => {
-          toast.success('Medication added')
-          setName('')
-          setForm('')
-        },
-        onError: (failure) =>
-          toast.error(failure instanceof Error ? failure.message : 'Could not add the medication'),
-      },
-    )
-  }
+  const form = useForm({
+    defaultValues: { name: '', form: '' } as MasterMedicationInput,
+    validators: {
+      onChange: ({ value }) => firstIssue(masterSchema, { name: value.name, form: value.form || undefined }),
+    },
+    onSubmit: async ({ value }) => {
+      try {
+        await createMaster.mutateAsync({ name: value.name.trim(), form: value.form?.trim() || undefined })
+        toast.success('Medication added')
+        form.reset()
+      } catch (failure) {
+        toast.error(failure instanceof Error ? failure.message : 'Could not add the medication')
+      }
+    },
+  })
 
   return (
     <section className="space-y-3">
@@ -183,34 +184,60 @@ function CurationPanel() {
       </p>
 
       <div className="glass-card space-y-4 rounded-xl p-6">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex-1">
-            <span className="mb-1 block text-sm text-muted-foreground">Medication</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="اوجمنتين"
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </label>
-          <label className="w-48">
-            <span className="mb-1 block text-sm text-muted-foreground">Form (optional)</span>
-            <input
-              value={form}
-              onChange={(event) => setForm(event.target.value)}
-              placeholder="اقراص"
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-            />
-          </label>
-          <Button onClick={submit} disabled={createMaster.isPending || !name.trim()}>
-            {createMaster.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="mr-2 h-4 w-4" />
+        <form
+          className="flex flex-wrap items-start gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            void form.handleSubmit()
+          }}
+        >
+        <div className="flex flex-wrap items-start gap-3">
+          <form.Field name="name">
+            {(field) => (
+              <label className="flex-1">
+                <span className="mb-1 block text-sm text-muted-foreground">Medication</span>
+                <input
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  placeholder="اوجمنتين"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                />
+                {field.state.meta.isTouched && field.state.meta.errors.length > 0 && (
+                  <span className="mt-1 block text-xs text-destructive">{field.state.meta.errors[0]}</span>
+                )}
+              </label>
             )}
-            Add medication
-          </Button>
+          </form.Field>
+          <form.Field name="form">
+            {(field) => (
+              <label className="w-48">
+                <span className="mb-1 block text-sm text-muted-foreground">Form (optional)</span>
+                <input
+                  value={field.state.value ?? ''}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  placeholder="اقراص"
+                  className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                />
+              </label>
+            )}
+          </form.Field>
+          <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting, state.values.name] as const}>
+            {([canSubmit, isSubmitting, name]) => (
+              <Button type="submit" disabled={!canSubmit || isSubmitting || createMaster.isPending || !name.trim()}>
+                {isSubmitting || createMaster.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4" />
+                )}
+                Add medication
+              </Button>
+            )}
+          </form.Subscribe>
         </div>
+        </form>
 
         {isLoading ? (
           <div className="flex h-32 items-center justify-center">
@@ -244,71 +271,82 @@ function MasterRow({ id, name, form }: { id: number; name: string; form: string 
   const { data: aliases, isLoading } = useAliases(id)
   const addAlias = useAddAlias()
   const rename = useRenameMaster()
-  const [spelling, setSpelling] = useState('')
   const [editing, setEditing] = useState(false)
-  const [draftName, setDraftName] = useState(name)
-  const [draftForm, setDraftForm] = useState(form ?? '')
 
-  const save = () => {
-    if (!draftName.trim()) {
-      return
-    }
+  const renameForm = useForm({
+    defaultValues: { name, form: form ?? '' } as MasterMedicationInput,
+    validators: {
+      onChange: ({ value }) => firstIssue(masterSchema, { name: value.name, form: value.form || undefined }),
+    },
+    onSubmit: async ({ value }) => {
+      try {
+        await rename.mutateAsync({ id, name: value.name.trim(), form: value.form?.trim() || undefined })
+        toast.success('Medication renamed')
+        setEditing(false)
+      } catch (failure) {
+        toast.error(failure instanceof Error ? failure.message : 'Could not rename the medication')
+      }
+    },
+  })
 
-    rename.mutate(
-      { id, name: draftName.trim(), form: draftForm.trim() || undefined },
-      {
-        onSuccess: () => {
-          toast.success('Medication renamed')
-          setEditing(false)
-        },
-        onError: (failure) =>
-          toast.error(failure instanceof Error ? failure.message : 'Could not rename the medication'),
-      },
-    )
-  }
-
-  const submit = () => {
-    if (!spelling.trim()) {
-      return
-    }
-
-    addAlias.mutate(
-      { alias: spelling.trim(), masterMedicationId: id },
-      {
-        onSuccess: () => {
-          toast.success('Spelling attached')
-          setSpelling('')
-        },
-        onError: (failure) =>
-          toast.error(failure instanceof Error ? failure.message : 'Could not attach the spelling'),
-      },
-    )
-  }
+  const aliasForm = useForm({
+    defaultValues: { alias: '', master_medication_id: id },
+    validators: { onChange: ({ value }) => firstIssue(aliasSchema, value) },
+    onSubmit: async ({ value }) => {
+      try {
+        await addAlias.mutateAsync({ alias: value.alias.trim(), masterMedicationId: id })
+        toast.success('Spelling attached')
+        aliasForm.reset()
+      } catch (failure) {
+        toast.error(failure instanceof Error ? failure.message : 'Could not attach the spelling')
+      }
+    },
+  })
 
   return (
     <li className="flex flex-wrap items-center gap-3 py-4">
       {editing ? (
-        <div className="flex min-w-48 flex-col gap-2">
-          <input
-            value={draftName}
-            onChange={(event) => setDraftName(event.target.value)}
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
-          />
-          <input
-            value={draftForm}
-            onChange={(event) => setDraftForm(event.target.value)}
-            placeholder="form"
-            className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
-          />
+        <form
+          className="flex min-w-48 flex-col gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void renameForm.handleSubmit()
+          }}
+        >
+          <renameForm.Field name="name">
+            {(field) => (
+              <input
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            )}
+          </renameForm.Field>
+          <renameForm.Field name="form">
+            {(field) => (
+              <input
+                value={field.state.value ?? ''}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                placeholder="form"
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+              />
+            )}
+          </renameForm.Field>
           <div className="flex gap-2">
-            <Button size="sm" onClick={save} disabled={rename.isPending || !draftName.trim()}>
-              {rename.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
-            </Button>
+            <renameForm.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting] as const}>
+              {([canSubmit, isSubmitting]) => (
+                <Button size="sm" type="submit" disabled={!canSubmit || isSubmitting || rename.isPending}>
+                  {isSubmitting || rename.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                </Button>
+              )}
+            </renameForm.Subscribe>
             <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
               Cancel
             </Button>
           </div>
-        </div>
+        </form>
       ) : (
         <div className="flex min-w-48 items-center gap-2">
           <div>
@@ -320,8 +358,7 @@ function MasterRow({ id, name, form }: { id: number; name: string; form: string 
             variant="ghost"
             aria-label={`Rename ${name}`}
             onClick={() => {
-              setDraftName(name)
-              setDraftForm(form ?? '')
+              renameForm.reset({ name, form: form ?? '' })
               setEditing(true)
             }}
           >
@@ -345,17 +382,46 @@ function MasterRow({ id, name, form }: { id: number; name: string; form: string 
           ))
         )}
       </div>
-      <div className="flex items-center gap-2">
-        <input
-          value={spelling}
-          onChange={(event) => setSpelling(event.target.value)}
-          placeholder="another spelling"
-          className="w-48 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
-        />
-        <Button size="sm" variant="outline" onClick={submit} disabled={addAlias.isPending || !spelling.trim()}>
-          {addAlias.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-        </Button>
-      </div>
+      <form
+        className="flex items-center gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void aliasForm.handleSubmit()
+        }}
+      >
+        <aliasForm.Field name="alias">
+          {(field) => (
+            <div>
+              <input
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                placeholder="another spelling"
+                className="w-48 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+              />
+              {field.state.meta.isTouched && field.state.meta.errors.length > 0 && (
+                <p className="mt-1 text-xs text-destructive">{field.state.meta.errors[0]}</p>
+              )}
+            </div>
+          )}
+        </aliasForm.Field>
+        <aliasForm.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting, state.values.alias] as const}>
+          {([canSubmit, isSubmitting, alias]) => (
+            <Button
+              size="sm"
+              type="submit"
+              variant="outline"
+              disabled={!canSubmit || isSubmitting || addAlias.isPending || !alias.trim()}
+            >
+              {isSubmitting || addAlias.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+            </Button>
+          )}
+        </aliasForm.Subscribe>
+      </form>
     </li>
   )
 }

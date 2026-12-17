@@ -25,6 +25,19 @@ export const PriorityMedicationInput = z.object({
   active_from: z.string().optional(),
 })
 
+/** A medication as the shop names it. The create and rename forms validate with this schema. */
+export const MasterMedicationInput = z.object({
+  name: z.string().min(1, 'Give the medication a name'),
+  // The form it comes in - tablets, capsules - when the shop wants to say.
+  form: z.string().optional(),
+})
+
+/** A spelling a medication arrives as. The alias form validates with this schema. */
+export const MedicationAliasInput = z.object({
+  alias: z.string().min(1, 'Write the spelling this medication arrives as'),
+  master_medication_id: z.number().int().positive(),
+})
+
 /** What reviewing a match sends. The review form validates with the same schema the route declares. */
 export const MatchReviewInput = z.object({
   status: z.enum(['pending', 'confirmed', 'rejected']),
@@ -296,7 +309,7 @@ export const contract = {
       .output(Paginated(MasterMedication)),
     create: oc
       .meta(openapi({ method: 'POST', path: '/api/medications' }))
-      .input(z.object({ name: z.string().min(1), form: z.string().optional() }))
+      .input(MasterMedicationInput)
       .output(z.object({ id: z.number().int(), name: z.string() })),
     aliases: oc
       .meta(openapi({ method: 'GET', path: '/api/medications/{master_medication}/aliases' }))
@@ -304,17 +317,11 @@ export const contract = {
       .output(Paginated(MedicationAlias)),
     rename: oc
       .meta(openapi({ method: 'PATCH', path: '/api/medications/{master_medication}' }))
-      .input(
-        z.object({
-          master_medication: z.coerce.number().int().positive(),
-          name: z.string().min(1),
-          form: z.string().optional(),
-        }),
-      )
+      .input(MasterMedicationInput.extend({ master_medication: z.coerce.number().int().positive() }))
       .output(z.object({ id: z.number().int(), name: z.string(), form: z.string().nullish() })),
     addAlias: oc
       .meta(openapi({ method: 'POST', path: '/api/medications/aliases' }))
-      .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))
+      .input(MedicationAliasInput)
       .output(z.object({ id: z.number().int(), alias: z.string() })),
   },
   weights: {
@@ -436,6 +443,8 @@ export type AuditEvent = z.infer<typeof AuditEvent>
 export type Stats = z.infer<typeof Stats>
 export type PriorityMedicationInput = z.infer<typeof PriorityMedicationInput>
 export type MatchReviewInput = z.infer<typeof MatchReviewInput>
+export type MasterMedicationInput = z.infer<typeof MasterMedicationInput>
+export type MedicationAliasInput = z.infer<typeof MedicationAliasInput>
 export type PageInput = z.infer<typeof PageInput>
 export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>
