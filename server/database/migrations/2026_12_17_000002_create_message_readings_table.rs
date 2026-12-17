@@ -20,17 +20,5 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 
             table.index(["message_id", "created_at"]);
         })
-        .await?;
-
-    tx.schema()
-        .alter("offers", |table| {
-            table.foreign_id("reading_id").nullable().references("message_readings").null_on_delete();
-        })
-        .await?;
-
-    tx.schema()
-        .alter("requests", |table| {
-            table.foreign_id("reading_id").nullable().references("message_readings").null_on_delete();
-        })
         .await
 }

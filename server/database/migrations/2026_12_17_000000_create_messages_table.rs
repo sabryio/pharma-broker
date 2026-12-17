@@ -5,7 +5,6 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         .create("messages", |table| {
             table.id();
             table.string("external_id").unique();
-            table.string("session_key");
             table.string("group_jid");
             table.string("group_name").nullable();
             table.string("sender_jid").nullable();

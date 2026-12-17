@@ -12,7 +12,6 @@ Verdicts: **kept** (with its reader or its normal-form reason), **dropped** (mig
 | --- | --- |
 | `id` | kept - key. |
 | `external_id` | kept - the gateway's message id; the reader is the dedupe in the webhook handler, and the unique index is what makes a retried delivery one row. |
-| `session_key` | kept - provenance: which linked number received the post. Constant today because there is one session; the reader arrives with the second session. |
 | `group_jid` | kept - the chat the post came from; every listing traces through it. |
 | `group_name` | **exception** - a snapshot of the group's name at ingest, not a reference. There is no group table to point at because whatsclaw has not told us whether it lists groups; when it does, this becomes a `groups` table and this column becomes a foreign key. Kept because the pages show the group today and a null there would be a worse lie than a snapshot. |
 | `sender_jid`, `sender_phone`, `sender_name` | **exception** - same class as `group_name`: the sender as the message recorded them. A sender is not an entity this app manages (no signup, no id we own), so a `senders` table would invent a key we do not have. If matching later needs a sender profile, that is when the table earns its place. |
@@ -30,7 +29,7 @@ Verdicts: **kept** (with its reader or its normal-form reason), **dropped** (mig
 | `quantity`, `expiry` as text | **exception** - deliberate, and named: the posts say "20 علبه" and "4/27", and normalising those into a number plus a unit enum is a parsing decision that must be reversible when the model misreads a post. The raw text is what the reviewer checks against the message. |
 | `status` | kept - the lifecycle the review queue moves a row through. |
 | `confidence` | kept - how sure the reader was; the queue sorts and filters on it. |
-| `group_jid`, `sender_phone` | **dropped** (migration `2026_12_17_000006`) - the classic 3NF question, answered: both already live on `messages`, which the row points at through `message_id`. Keeping copies meant two sources that could disagree after any correction to the message, and no reader needed the copy - the pages read the group and sender from the message. |
+| `group_jid`, `sender_phone` | **not there at all** - the classic 3NF question, answered: both already live on `messages`, which the row points at through `message_id`. Keeping copies meant two sources that could disagree after any correction to the message, and no reader needed the copy - the pages read the group and sender from the message. |
 
 ## matches
 
@@ -61,7 +60,6 @@ offers and requests, and nothing new may read it before then.
 | `messages.external_id` unique | kept - the dedupe path, and the only lookup the webhook makes. |
 | `messages(group_jid, created_at)` | kept - the raw-messages page filters by group and orders by time. |
 | `offers(status, created_at)`, `requests(status, created_at)` | kept - the review queue lists by status, newest first. |
-| `offers(medication_name)`, `requests(medication_name)` | **kept, with a caveat** - nothing queries it yet; it is there for the search box the offers page already has in its UI. If that search moves to full text, this becomes a text index instead. |
 | `matches(offer_id, request_id)` unique | kept - idempotent matching. |
 | `matches(status, score)` | kept - the queue orders by score within a status. |
 | `message_readings(message_id, created_at)` | kept - the reviewer's "show me the readings for this post". |
@@ -71,8 +69,10 @@ offers and requests, and nothing new may read it before then.
 - Every migration is additive or an explicit drop: no `NOT NULL` column is added without a default
   to a table that may already hold rows, and `reading_id` is nullable for exactly that reason.
 - Migrations run inside a transaction on PostgreSQL, so a failed one leaves no partial schema.
-- The one destructive change, `000006`, drops columns whose data is still on the message row, so
-  nothing is lost that a reader could not get back by joining.
+- The history is clean: every table's migration is the shape the table should have had from the
+  start, so a fresh database and an existing one end at the same schema without a pile of
+  follow-up migrations. Sabry's rule - always edit the migration that owns the table, never add a
+  corrective one - is why the drops and the reading link live in the create-table files.
 - Nothing depends on the dev box: SQLite is the local convenience, the shipped Cargo feature set
   carries both `database-postgres` and `database-sqlite`, and the production path is Postgres with
   the same migrations.
@@ -80,7 +80,7 @@ offers and requests, and nothing new may read it before then.
 ## What I deliberately kept that a stricter review would question
 
 - `group_name`, `sender_*` as snapshots on the message (above) - waiting on whatsclaw's group
-  contract rather than inventing keys.
+  contract rather than inventing keys. `session_key` did not survive the same test and is gone.
 - `quantity` and `expiry` as text (above) - reversibility over tidiness while the reader is a model.
 - The read fields duplicated in `message_readings` (above) - an audit record keeps its evidence.
 - `listings` - a named, temporary duplicate with a scheduled removal, not an oversight.

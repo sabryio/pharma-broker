@@ -11,12 +11,10 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("expiry").nullable();
             table.string("status").default("active");
             table.small_integer("confidence");
-            table.string("group_jid");
-            table.string("sender_phone").nullable();
+            table.foreign_id("reading_id").nullable().references("message_readings").null_on_delete();
             table.timestamps();
 
             table.index(["status", "created_at"]);
-            table.index("medication_name");
         })
         .await
 }
