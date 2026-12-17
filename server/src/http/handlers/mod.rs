@@ -1,5 +1,6 @@
 pub mod ai_health;
 pub mod auth;
+pub mod curation;
 pub mod media;
 pub mod messages;
 pub mod offers;

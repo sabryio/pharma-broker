@@ -46,8 +46,12 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    is wanted back, it is a fact to build, not a figure to render.
 3. **Participants and groups** - tables for the whatsclaw sender and chat, group sync. Done means:
    every message carries its participant and group, and the groups page lists them.
-4. **Medication master and aliases** - tables, curation procedures, the curation page. Done means:
-   an alias can be attached to a master medication and a row shows its curated name.
+4. **Medication master and aliases** - `master_medications` (name unique, form) and
+   `medication_aliases` (alias unique across the table, cascade from its master, so one spelling
+   belongs to exactly one medication) are in, with the four procedures on the server and the
+   contract: list masters, create one, list a master's aliases, attach an alias. A spelling already
+   claimed answers 409 and an unknown master answers 404. Remaining: the curation page, and reading
+   the curated name onto a message row (the alias lookup in the parser).
 5. **Priority medications** - table plus procedures. Done means: the page adds and removes them.
 6. **Weights** - table plus procedures. Done means: the matching score reads stored weights.
 7. **Matches** - matching procedures over offers/requests, match reviews, confirm/reject. Done means:

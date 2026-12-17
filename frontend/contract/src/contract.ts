@@ -165,9 +165,43 @@ export const Chat = z.object({
   updated_at: z.string(),
 })
 
+export const MasterMedication = z.object({
+  id: z.number().int(),
+  name: z.string(),
+  form: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+export const MedicationAlias = z.object({
+  id: z.number().int(),
+  alias: z.string(),
+  master_medication_id: z.number().int(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
 export const contract = {
   ai: {
     health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
+  },
+  medications: {
+    list: oc
+      .route({ method: 'GET', path: '/api/medications' })
+      .input(PageInput)
+      .output(Paginated(MasterMedication)),
+    create: oc
+      .route({ method: 'POST', path: '/api/medications' })
+      .input(z.object({ name: z.string().min(1), form: z.string().optional() }))
+      .output(z.object({ id: z.number().int(), name: z.string() })),
+    aliases: oc
+      .route({ method: 'GET', path: '/api/medications/{master_medication}/aliases' })
+      .input(PageInput.merge(z.object({ master_medication: z.coerce.number().int().positive() })))
+      .output(Paginated(MedicationAlias)),
+    addAlias: oc
+      .route({ method: 'POST', path: '/api/medications/aliases' })
+      .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))
+      .output(z.object({ id: z.number().int(), alias: z.string() })),
   },
   participants: {
     list: oc
@@ -228,6 +262,8 @@ export const contract = {
 export type Contract = typeof contract
 export type AiHealth = z.infer<typeof AiHealth>
 export type Chat = z.infer<typeof Chat>
+export type MasterMedication = z.infer<typeof MasterMedication>
+export type MedicationAlias = z.infer<typeof MedicationAlias>
 export type Message = z.infer<typeof Message>
 export type Participant = z.infer<typeof Participant>
 export type MessageRow = z.infer<typeof MessageRow>

@@ -1,5 +1,7 @@
 mod chat;
+mod master_medication;
 mod match_;
+mod medication_alias;
 mod message;
 mod message_reading;
 mod offer;
@@ -8,7 +10,9 @@ mod request;
 mod user;
 
 pub use chat::Chat;
+pub use master_medication::MasterMedication;
 pub use match_::{Match, MatchStatus};
+pub use medication_alias::MedicationAlias;
 pub use message::Message;
 pub use message_reading::{MessageReading, ReadingKind, ReadingSource};
 pub use offer::{Offer, OfferStatus};

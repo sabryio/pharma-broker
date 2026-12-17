@@ -4,6 +4,7 @@ import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useAiHealth } from '@/hooks/use-ai-health'
 import { cn } from '@/lib/utils'
 import type { AiHealth } from '@/api/ai-health'
+import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/ai-health')({
   component: AiHealthDashboard,
@@ -96,7 +97,7 @@ function AiHealthDashboard() {
                       {data.last_success.medication_name}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      {data.last_success.source} · {data.last_success.created_at}
+                      {data.last_success.source} · {formatDateTime(data.last_success.created_at)}
                     </p>
                   </>
                 ) : (
@@ -121,7 +122,7 @@ function AiHealthDashboard() {
                   </div>
                   <div>
                     <dt className="text-muted-foreground">When</dt>
-                    <dd className="text-foreground">{data.last_attempt.created_at ?? 'unknown'}</dd>
+                    <dd className="text-foreground">{formatDateTime(data.last_attempt.created_at)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Error</dt>

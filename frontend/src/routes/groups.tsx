@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Loader2, MessageCircle, Users } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useGroups } from '@/hooks/use-groups'
+import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/groups')({
   component: Groups,
@@ -83,7 +84,7 @@ function Groups() {
                       {group.jid}
                     </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {group.firstSeen}
+                      {formatDateTime(group.firstSeen)}
                     </td>
                   </tr>
                 ))}
