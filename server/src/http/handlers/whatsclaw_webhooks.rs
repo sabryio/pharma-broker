@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::actions::session_events::{DisconnectAction, classify_disconnect};
 use crate::jobs::{FetchMedia, ParseMessage};
-use crate::models::{Chat, Message, MessageReading, Participant, WebhookInbox};
+use crate::models::{Chat, Message, Participant, WebhookInbox};
 
 /// The webhook envelope: one delivery per event (`webhook_service.rs:52-67`).
 #[derive(Debug, Deserialize)]
@@ -306,11 +306,17 @@ async fn reuse_reading(message: &Message) -> laravel::Result<Option<i64>> {
 
     let cutoff = laravel::now().minus(REUSE_WINDOW_HOURS.hours());
 
-    let Some(earlier) = Message::query()
+    // The earliest message carrying this fingerprint owns the post; every later one points at it.
+    // Ascending, not descending: a third copy must point at the same owner as the second, or the
+    // sightings of one post end up hanging off each other in a chain nobody can read.
+    let Some(owner) = Message::query()
         .filter(Message::fingerprint.eq(fingerprint))
-        .filter(Message::id.ne(message.id))
+        // Only ever backwards. A copy points at the post that was already there; without this the
+        // two copies of one post can point at each other and the post has no owner at all, which
+        // reads as two messages and no offer.
+        .filter(Message::id.lt(message.id))
         .filter(Message::created_at.ge(cutoff))
-        .order_by(Message::id.desc())
+        .order_by(Message::id.asc())
         .first()
         .await?
     else {
@@ -326,7 +332,7 @@ async fn reuse_reading(message: &Message) -> laravel::Result<Option<i64>> {
         tx.query(AssertSqlSafe(
             "update messages set reading_message_id = ? where id = ?".to_owned(),
         ))
-        .bind(earlier.id)
+        .bind(owner.id)
         .bind(message.id)
         .statement()
         .await?;
@@ -335,7 +341,7 @@ async fn reuse_reading(message: &Message) -> laravel::Result<Option<i64>> {
     })
     .await?;
 
-    Ok(Some(earlier.id))
+    Ok(Some(owner.id))
 }
 
 /// The participant row for a JID, created the first time that person writes. A later message fills

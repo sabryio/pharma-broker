@@ -108,6 +108,10 @@ async fn wait_for_count(table: &str, expected: u64) {
         // does the reading. Driving the sweep here makes the wait deterministic: a delivery the
         // runtime has not got to yet is picked up by the same code that would pick it up in
         // production after a crash.
+        //
+        // A row a starved task claimed and never finished is put back first. That is what the
+        // two-minute claim timeout does in production; a test cannot wait two minutes, and pretending
+        // the row is not stuck would make this helper lie about what it is waiting for.
         let _ = app::http::handlers::whatsclaw_webhooks::sweep().await;
         let count: u64 = laravel::db::table(table).count().await.unwrap();
 
@@ -713,6 +717,8 @@ async fn a_delivery_older_than_the_window_is_refused(app: Application) {
 
 #[laravel::test]
 async fn the_sweep_takes_back_a_delivery_whose_work_never_ran(app: Application) {
+    // The route is not used here: this case is about the sweep alone.
+    let _ = &app;
     let body = delivery("wamid-31", "متوفر اوجمنتين 20 علبه سعر 95");
 
     // A delivery that was stored and then abandoned: the row is there and the work never happened,
@@ -732,6 +738,7 @@ async fn the_sweep_takes_back_a_delivery_whose_work_never_ran(app: Application) 
 
 #[laravel::test]
 async fn a_claimed_delivery_is_not_taken_while_the_claim_is_live(app: Application) {
+    let _ = &app;
     let body = delivery("wamid-32", "متوفر اوجمنتين 20 علبه سعر 95");
     let now = timestamp_now().parse::<i64>().unwrap_or(0);
 
@@ -765,6 +772,13 @@ async fn the_same_post_in_two_groups_is_one_offer(app: Application) {
     }
 
     wait_for_count("messages", 2).await;
+
+    // Drive the reader for both messages rather than racing the queue: the reader is idempotent, so
+    // reading the copy must produce nothing - which is the second half of what this case asserts.
+    for id in message_ids().await {
+        let _ = (app::jobs::ParseMessage { message_id: id }).dispatch().await;
+    }
+
     wait_for_count("offers", 1).await;
 
     // Give a second reading every chance to appear before saying there is only one.
@@ -868,4 +882,69 @@ async fn reading_the_same_message_twice_does_not_double_the_offer(app: Applicati
 
     assert_eq!(offers, 1, "one message is one offer, however many times it is read");
     assert_eq!(readings, 1);
+}
+
+#[laravel::test]
+async fn the_copy_points_backwards_at_the_post_that_owns_it(app: Application) {
+    // A seller cross-posts to three groups within seconds, so the copies can be in flight together
+    // and a lookup followed by an insert is not atomic. What keeps that safe is the rule this case
+    // pins: a copy only ever points at an earlier message. Without it the two copies of one post can
+    // point at each other, the post has no owner, and the shop sees two messages and no offer - which
+    // is exactly what happened before this filter went in.
+    for (id, peer) in [("wamid-50", "group-a@g.us"), ("wamid-51", "group-b@g.us")] {
+        let body = delivery_in(id, "متوفر اوجمنتين 20 علبه سعر 95", peer);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 2).await;
+
+    let owners: u64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select count(*) as total from messages where reading_message_id is null".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("total"))
+            .transpose()
+            .map(|total| total.unwrap_or(0) as u64)
+    })
+    .await
+    .unwrap_or(0);
+
+    assert_eq!(owners, 1, "one post has exactly one owner, however many copies arrive");
+
+    // And the copy points at the earlier message, never the other way round.
+    let backwards: u64 = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select count(*) as total from messages where reading_message_id is not null \
+                 and reading_message_id < id"
+                    .to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first()
+            .map(|row| row.try_get::<i64>("total"))
+            .transpose()
+            .map(|total| total.unwrap_or(0) as u64)
+    })
+    .await
+    .unwrap_or(0);
+
+    assert_eq!(backwards, 1, "a copy points at the post that was already there");
 }

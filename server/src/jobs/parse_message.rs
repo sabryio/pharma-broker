@@ -28,6 +28,14 @@ impl ParseMessage {
             return Ok(());
         }
 
+        // A copy of a post that another message already owns is not read at all: the post is one
+        // post, and its owner's reading is what every sighting points at. Red if this goes - a
+        // reparse of a copy, or a sweep that re-dispatches one, would buy a second model call and
+        // write a second offer for one thing the shop said once.
+        if message.reading_message_id.is_some() {
+            return Ok(());
+        }
+
         let Some(reading) = read_message::read(message.body.as_deref().unwrap_or_default(), &parser).await else {
             return Ok(());
         };
