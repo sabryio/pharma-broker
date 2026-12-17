@@ -1,9 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
-import { useState } from 'react'
+import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Play } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
-import { useMatches } from '@/hooks/use-matches'
+import { Input } from '@/components/ui/input'
+import { useMatches, useReviewMatch, useRunMatcher } from '@/hooks/use-matches'
 import { formatDateTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
 
@@ -18,13 +20,70 @@ function strength(concentration: string | null | undefined): string {
   return concentration ? concentration : 'no strength written'
 }
 
+/**
+ * What the last run found, in words.
+ *
+ * The three answers are different problems and must not read the same: nothing was open to compare
+ * (the window was empty), something was open and the model declined, or the model paired some. A
+ * blank row would make all three look like a broken matcher.
+ */
+function runSummary(added: number, considered: number): string {
+  if (considered === 0) {
+    return 'Nothing was open to compare: there is no active offer or request on the other side yet.'
+  }
+
+  if (added === 0) {
+    return `Nothing found yet: the model looked at ${considered} open ${considered === 1 ? 'post' : 'posts'} and paired none of them.`
+  }
+
+  return `Paired ${added} ${added === 1 ? 'pairing' : 'pairings'} out of ${considered} open ${considered === 1 ? 'post' : 'posts'}.`
+}
 
 function Matches() {
   const [page, setPage] = useState(1)
   const { data, isLoading, error } = useMatches({ page, perPage: PER_PAGE })
+  const run = useRunMatcher()
+  const review = useReviewMatch()
+  const [lastRun, setLastRun] = useState<{ added: number; considered: number } | null>(null)
+  const [prices, setPrices] = useState<Record<number, string>>({})
 
   const matches = data?.matches ?? []
   const lastPage = data?.lastPage ?? 1
+
+  // One post is one post, however many people it pairs with: the rows are grouped by the offer so a
+  // shop sees one post with several pairings rather than several rows that look like duplicates.
+  const groups = useMemo(() => {
+    const byOffer = new Map<number, typeof matches>()
+    for (const match of matches) {
+      const key = match.offer_id
+      byOffer.set(key, [...(byOffer.get(key) ?? []), match])
+    }
+
+    return [...byOffer.values()]
+  }, [matches])
+
+  const onRun = () => {
+    run.mutate(undefined, {
+      onSuccess: (result) => {
+        setLastRun(result)
+        toast.success(runSummary(result.added, result.considered))
+        setPage(1)
+      },
+      onError: (failure) => toast.error(failure instanceof Error ? failure.message : 'The matcher failed'),
+    })
+  }
+
+  const savePrice = (id: number, status: 'confirmed' | 'rejected' | 'pending') => {
+    const typed = (prices[id] ?? '').trim()
+
+    review.mutate(
+      { id, status, agreedPrice: typed === '' ? undefined : typed },
+      {
+        onSuccess: () => toast.success(typed === '' ? 'Saved: no price agreed yet' : `Agreed price saved: ${typed}`),
+        onError: (failure) => toast.error(failure instanceof Error ? failure.message : 'Could not save the price'),
+      },
+    )
+  }
 
   return (
     <DashboardLayout>
@@ -36,7 +95,16 @@ function Matches() {
               Offers and requests the model has paired, with the reason it gave
               {data && data.total > 0 && <span className="ml-2 text-teal">({data.total} total)</span>}
             </p>
+            {lastRun && <p className="mt-1 text-sm text-muted-foreground">{runSummary(lastRun.added, lastRun.considered)}</p>}
           </div>
+          <Button onClick={onRun} disabled={run.isPending}>
+            {run.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="mr-2 h-4 w-4" />
+            )}
+            Run the matcher
+          </Button>
         </div>
 
         <div className="glass-card overflow-hidden rounded-xl">
@@ -54,48 +122,89 @@ function Matches() {
           ) : matches.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center gap-3 px-6 text-center">
               <p className="text-muted-foreground">
-                No pairing exists yet. Run the matcher and it pairs every active offer with every
-                active request whose medication name is the same string.
+                Nothing found yet. Run the matcher and the model reads each open offer against the open
+                requests, and says which belong together.
               </p>
             </div>
           ) : (
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border">
-                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Medication</th>
                   <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Offer</th>
-                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Request</th>
-                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Score</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Paired with</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Why</th>
+                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Agreed price</th>
                   <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Status</th>
-                  <th className="px-6 py-4 text-left text-sm font-medium text-muted-foreground">Paired</th>
                 </tr>
               </thead>
               <tbody>
-                {matches.map((match) => (
-                  <tr
-                    key={match.id}
-                    className="border-b border-border/50 transition-colors hover:bg-secondary/30"
-                  >
-                    <td className="px-6 py-4 text-sm font-medium text-foreground">
-                      {match.offer?.medication_name ?? match.request?.medication_name ?? '—'}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {match.offer
-                        ? strength(match.offer.concentration)
-                        : 'the offer is gone'}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {match.request
-                        ? strength(match.request.concentration)
-                        : 'the request is gone'}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">{match.reason ?? '—'}</td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">{statusLabel(match.status)}</td>
-                    <td className="px-6 py-4 text-sm text-muted-foreground">
-                      {formatDateTime(match.created_at)}
-                    </td>
-                  </tr>
-                ))}
+                {groups.map((pairings) => {
+                  const first = pairings[0]
+                  const offer = first?.offer
+
+                  return (
+                    <tr key={first?.offer_id} className="border-b border-border/50 align-top">
+                      <td className="px-6 py-4 text-sm font-medium text-foreground">
+                        {offer ? offer.medication_name : 'the offer is gone'}
+                        {offer && (
+                          <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                            {strength(offer.concentration)}
+                          </span>
+                        )}
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          {pairings.length === 1 ? 'one pairing' : `${pairings.length} pairings`}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-muted-foreground">
+                        <ul className="space-y-2">
+                          {pairings.map((match) => (
+                            <li key={match.id}>
+                              {match.request
+                                ? `${match.request.medication_name} · ${strength(match.request.concentration)}`
+                                : 'the request is gone'}
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-muted-foreground">
+                        <ul className="space-y-2">
+                          {pairings.map((match) => (
+                            <li key={match.id}>{match.reason ?? 'the model gave no reason'}</li>
+                          ))}
+                        </ul>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-muted-foreground">
+                        <ul className="space-y-2">
+                          {pairings.map((match) => (
+                            <li key={match.id} className="flex items-center gap-2">
+                              <Input
+                                className="h-8 w-28"
+                                placeholder="not agreed"
+                                inputMode="decimal"
+                                value={prices[match.id] ?? match.agreed_price ?? ''}
+                                onChange={(event) =>
+                                  setPrices((current) => ({ ...current, [match.id]: event.target.value }))
+                                }
+                              />
+                              <Button size="sm" variant="outline" onClick={() => savePrice(match.id, match.status)}>
+                                Save
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-muted-foreground">
+                        <ul className="space-y-2">
+                          {pairings.map((match) => (
+                            <li key={match.id}>
+                              {statusLabel(match.status)} · {formatDateTime(match.created_at)}
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           )}

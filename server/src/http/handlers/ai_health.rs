@@ -1,6 +1,5 @@
 use laravel::config::Section;
 use laravel::prelude::*;
-use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::AiParser;

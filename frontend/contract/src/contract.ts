@@ -43,6 +43,9 @@ export const MatchReviewInput = z.object({
   status: z.enum(['pending', 'confirmed', 'rejected']),
   // The reviewer's words, when they wrote any. A note is for the record, never required.
   notes: z.string().max(500, 'A note can be at most 500 characters').optional(),
+  // What was agreed with the person the pharmacist spoke to. Empty is a real answer: no price agreed
+  // yet, which is not the same thing as zero.
+  agreed_price: z.string().optional(),
 })
 
 /** What a list route reads from its query string. `page` is 1-based. */

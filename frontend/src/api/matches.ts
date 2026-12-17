@@ -42,6 +42,7 @@ export async function reviewMatch(
   id: number,
   status: MatchStatus,
   notes?: string,
+  agreedPrice?: string,
 ): Promise<MatchReviewResult> {
-  return contract().matches.review({ match: id, status, notes })
+  return contract().matches.review({ match: id, status, notes, agreed_price: agreedPrice })
 }

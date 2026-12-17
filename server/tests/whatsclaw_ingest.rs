@@ -723,6 +723,146 @@ async fn a_failing_delivery_is_recorded_as_failed_with_the_reason_it_took(app: A
     );
 }
 
+/// The model's exact words, for the cases where the reply itself is what is under test.
+fn model_says(content: &str) -> laravel::http::client::HttpFake {
+    laravel::http::client::fake().with(
+        "*chat/completions*",
+        json!({ "choices": [{ "message": { "content": content } }] }),
+    )
+}
+
+/// The model chooses the pairing, and its reason is stored as it wrote it.
+///
+/// The fake fakes the reply and nothing else: what is asserted is what the server did with it. Red if
+/// the reason is dropped, or if Rust starts deciding on its own - the pairing here is one no name
+/// comparison would make, since the two posts spell the drug differently.
+#[laravel::test]
+async fn the_matcher_stores_the_pairing_and_the_reason_the_model_gave(app: Application) {
+    let user = signed_in().await;
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-200", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-201", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    let reason = "نفس الدوا بنفس التركيز، والكمية تكفي";
+    let _matcher = model_says(&json!([{ "post_id": request_id, "reason": reason }]).to_string());
+
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1)
+        .assert_json_path("considered", 1);
+
+    let (stored, stored_reason): (i64, String) = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe(
+                "select request_id, reason from matches limit 1".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        let row = rows.first().expect("one match");
+
+        Ok((row.try_get::<i64>("request_id")?, row.try_get::<String>("reason")?))
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(stored, request_id, "the pairing is the one the model named");
+    assert_eq!(stored_reason, reason, "the reason is the model's own words");
+}
+
+/// A model that says `[]` has decided there is no match, and nothing is stored.
+///
+/// Red if Rust pairs on its own when the model declines: the whole point of moving the decision is
+/// that `[]` means none, and a name comparison would happily pair these two.
+#[laravel::test]
+async fn the_matcher_stores_nothing_when_the_model_says_none(app: Application) {
+    let user = signed_in().await;
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-210", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-211", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let _matcher = model_says("[]");
+
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 0)
+        .assert_json_path("considered", 1);
+
+    let matches: u64 = laravel::db::table("matches").count().await.unwrap();
+    assert_eq!(matches, 0, "the model said none, so there is no pairing");
+}
+
 /// One post is one reading, one offer, and the database is what says so.
 ///
 /// The reader's own check is a read, and two workers can both pass it. This case pins the rule

@@ -28,8 +28,8 @@ export function useReviewMatch() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (input: { id: number; status: MatchStatus; notes?: string }) =>
-      reviewMatch(input.id, input.status, input.notes),
+    mutationFn: (input: { id: number; status: MatchStatus; notes?: string; agreedPrice?: string }) =>
+      reviewMatch(input.id, input.status, input.notes, input.agreedPrice),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['matches'] }),
   })
 }
