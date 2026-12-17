@@ -131,8 +131,13 @@ function Matches() {
           ) : matches.length === 0 ? (
             <div className="flex h-64 flex-col items-center justify-center gap-3 px-6 text-center">
               <p className="text-muted-foreground">
-                Nothing found yet. Run the matcher and the model reads each open offer against the open
-                requests, and says which belong together.
+                Nothing found yet, and nothing is wrong.
+              </p>
+              <p className="max-w-xl text-sm text-muted-foreground">
+                A pairing appears here in two steps: messages arrive and are read into offers and
+                requests, then the matcher reads each open offer against the open requests and says
+                which belong together. If the offers and requests lists are empty too, there is nothing
+                to pair yet - send a message or wait for one.
               </p>
             </div>
           ) : (
