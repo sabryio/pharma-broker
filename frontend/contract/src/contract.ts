@@ -147,9 +147,39 @@ export const AiHealth = z.object({
     .nullish(),
 })
 
+export const Participant = z.object({
+  id: z.number().int(),
+  jid: z.string(),
+  number: z.string().nullish(),
+  name: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
+export const Chat = z.object({
+  id: z.number().int(),
+  jid: z.string(),
+  kind: z.string(),
+  name: z.string().nullish(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+
 export const contract = {
   ai: {
     health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
+  },
+  participants: {
+    list: oc
+      .route({ method: 'GET', path: '/api/participants' })
+      .input(PageInput)
+      .output(Paginated(Participant)),
+  },
+  groups: {
+    list: oc
+      .route({ method: 'GET', path: '/api/groups' })
+      .input(PageInput)
+      .output(Paginated(Chat)),
   },
   messages: {
     list: oc
@@ -197,7 +227,9 @@ export const contract = {
 
 export type Contract = typeof contract
 export type AiHealth = z.infer<typeof AiHealth>
+export type Chat = z.infer<typeof Chat>
 export type Message = z.infer<typeof Message>
+export type Participant = z.infer<typeof Participant>
 export type MessageRow = z.infer<typeof MessageRow>
 export type SendResult = z.infer<typeof SendResult>
 export type Offer = z.infer<typeof Offer>
