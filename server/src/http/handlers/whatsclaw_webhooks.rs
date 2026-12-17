@@ -195,8 +195,11 @@ async fn process(inbox_id: i64) {
 
     let claimed = laravel::db::transaction(async |tx| {
         let query = tx.query(AssertSqlSafe(
-            "update webhook_inbox set state = 'processing', claimed_at = ?, claimed_by = ?, \
-             attempts = attempts + 1 where id = ? and state in ('stored', 'failed') and attempts < ?"
+            // Taking the row is not an attempt. An attempt is a try that came back with an answer,
+            // and a worker that died or was starved never gave one - so a busy box must not spend the
+            // delivery's retry budget and silently discard a message it could have read.
+            "update webhook_inbox set state = 'processing', claimed_at = ?, claimed_by = ? \
+             where id = ? and state in ('stored', 'failed') and attempts < ?"
                 .to_owned(),
         ));
 
@@ -245,18 +248,21 @@ async fn finish(inbox_id: i64, error: Option<String>) -> laravel::Result<()> {
     let state = if error.is_some() { "failed" } else { "done" };
 
     laravel::db::transaction(async |tx| {
+        // A failure is what spends an attempt, and only a failure that came back with a reason does.
         let mut query = tx.query(AssertSqlSafe(
-            "update webhook_inbox set state = ?, error = ?, finished_at = ?, claimed_by = null \
-             where id = ?"
+            "update webhook_inbox set state = ?, error = ?, finished_at = ?, claimed_by = null, \
+             attempts = attempts + ? where id = ?"
                 .to_owned(),
         ));
+
+        let spent = if error.is_some() { 1 } else { 0 };
 
         query = match error.clone() {
             Some(reason) => query.bind(state.to_owned()).bind(reason),
             None => query.bind(state.to_owned()).bind(Option::<String>::None),
         };
 
-        query.bind(now_epoch()).bind(inbox_id).statement().await?;
+        query.bind(now_epoch()).bind(spent).bind(inbox_id).statement().await?;
 
         Ok(())
     })
@@ -269,6 +275,18 @@ pub async fn sweep() -> laravel::Result<u64> {
     let cutoff = now_epoch() - CLAIM_TIMEOUT_SECS;
 
     let due = laravel::db::transaction(async |tx| {
+        // A claim whose worker never came back is given back first, and giving it back costs nothing:
+        // the row returns to `stored` with its attempt count untouched, so the retry ladder measures
+        // the message rather than how busy the machine was.
+        tx.query(AssertSqlSafe(
+            "update webhook_inbox set state = 'stored', claimed_at = null, claimed_by = null \
+             where state = 'processing' and claimed_at <= ?"
+                .to_owned(),
+        ))
+        .bind(cutoff)
+        .statement()
+        .await?;
+
         let query = tx.query(AssertSqlSafe(
             "select id from webhook_inbox where state in ('stored', 'failed') and attempts < ? \
              and (claimed_at is null or claimed_at <= ?) order by id"
@@ -351,14 +369,22 @@ async fn participant_for(jid: &str, number: Option<&str>, name: Option<&str>) ->
         return Ok(existing.id);
     }
 
-    let created = create!(Participant {
+    // Two messages from one person can be in flight together, and both can find no row and both try
+    // to write one. The second loses on the unique index; it has not failed, it has been beaten to it
+    // by a row that says exactly what it was going to say, so it reads that row instead.
+    match create!(Participant {
         jid,
         number: number.map(str::to_owned),
         name: name.map(str::to_owned),
     })
-    .await?;
-
-    Ok(created.id)
+    .await
+    {
+        Ok(created) => Ok(created.id),
+        Err(error) => match Participant::query().filter(Participant::jid.eq(jid)).first().await? {
+            Some(existing) => Ok(existing.id),
+            None => Err(error),
+        },
+    }
 }
 
 /// The chat row for a JID. `group` is decided by the JID's shape, not by whether a name arrived:
@@ -368,14 +394,19 @@ async fn chat_for(jid: &str, name: Option<&str>, group: bool) -> laravel::Result
         return Ok(existing.id);
     }
 
-    let created = create!(Chat {
+    match create!(Chat {
         jid,
         kind: if group { "group" } else { "direct" },
         name: name.map(str::to_owned),
     })
-    .await?;
-
-    Ok(created.id)
+    .await
+    {
+        Ok(created) => Ok(created.id),
+        Err(error) => match Chat::query().filter(Chat::jid.eq(jid)).first().await? {
+            Some(existing) => Ok(existing.id),
+            None => Err(error),
+        },
+    }
 }
 
 async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> {

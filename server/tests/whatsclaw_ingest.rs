@@ -100,6 +100,37 @@ fn delivery_from(id: &str, text: &str, sender: &str) -> String {
     value.to_string()
 }
 
+/// The inbox as a debugging line: state, attempts and the last error of every delivery.
+async fn inbox_summary() -> String {
+    use laravel::db::AssertSqlSafe;
+
+    laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select delivery_id, state, attempts, coalesce(error, '') as error from webhook_inbox order by id"
+                    .to_owned(),
+            ))
+            .select()
+            .await?;
+
+        let mut summary = Vec::new();
+
+        for row in rows.iter() {
+            summary.push(format!(
+                "{}:{}:{}:{}",
+                row.try_get::<String>("delivery_id").unwrap_or_default(),
+                row.try_get::<String>("state").unwrap_or_default(),
+                row.try_get::<i64>("attempts").unwrap_or(-1),
+                row.try_get::<String>("error").unwrap_or_default(),
+            ));
+        }
+
+        Ok(summary.join(" | "))
+    })
+    .await
+    .unwrap_or_else(|_| "unreadable".to_owned())
+}
+
 /// Wait for the follow-up work the receiver queues after its answer. The receiver deliberately
 /// does not wait for it, so a test cannot assert on it the moment the response lands.
 async fn wait_for_count(table: &str, expected: u64) {
@@ -124,7 +155,14 @@ async fn wait_for_count(table: &str, expected: u64) {
 
     let count: u64 = laravel::db::table(table).count().await.unwrap();
 
-    assert_eq!(count, expected, "{table} never reached {expected}");
+    if count != expected {
+        // Say which path the delivery took rather than only that the table is short: a row stuck in
+        // the inbox, a row that spent its attempts, and a row that was never written are three
+        // different defects, and a bare count cannot tell them apart.
+        let state = inbox_summary().await;
+
+        panic!("{table} never reached {expected} (found {count}); inbox: {state}");
+    }
 }
 
 #[laravel::test]
