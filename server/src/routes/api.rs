@@ -23,6 +23,7 @@ pub fn routes(route: &mut Router) {
     route.patch("/matches/{match}", matches::review);
     route.get("/medications", curation::masters);
     route.post("/medications", curation::store_master);
+    route.patch("/medications/{master_medication}", curation::rename_master);
     route.get("/medications/{master_medication}/aliases", curation::aliases);
     route.post("/medications/aliases", curation::store_alias);
     route.get("/participants", people::participants);

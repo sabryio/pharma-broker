@@ -49,6 +49,72 @@ pub async fn store_master(Valid(form): Valid<MasterForm>) -> laravel::Result<Jso
     Ok(Json(json!({ "id": master.id, "name": master.name })))
 }
 
+/// Rename a master, and change its form when the curator corrects that too.
+///
+/// The aliases stay where they are: they point at the master by id, so a corrected name keeps every
+/// spelling the shop already taught the system. A rename that would make one string mean two
+/// medications is refused rather than merged - the name another master already carries answers 409,
+/// and so does a spelling attached to a different master.
+pub async fn rename_master(
+    master: MasterMedication,
+    Valid(form): Valid<MasterForm>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let name = form.name.trim();
+
+    if name.is_empty() {
+        laravel::abort!(422);
+    }
+
+    let taken_by_another_master = MasterMedication::query()
+        .filter(MasterMedication::name.eq(name))
+        .filter(MasterMedication::id.ne(master.id))
+        .exists()
+        .await?;
+
+    if taken_by_another_master {
+        laravel::abort!(409);
+    }
+
+    let spelling_of_another_master = MedicationAlias::query()
+        .filter(MedicationAlias::alias.eq(name))
+        .filter(MedicationAlias::master_medication_id.ne(master.id))
+        .exists()
+        .await?;
+
+    if spelling_of_another_master {
+        laravel::abort!(409);
+    }
+
+    let id = master.id;
+    let form_value = form.form.clone();
+
+    laravel::db::transaction(async |tx| {
+        let mut query = tx.query(laravel::db::AssertSqlSafe(
+            "update master_medications set name = ?, form = ?, updated_at = current_timestamp where id = ?",
+        ));
+
+        query = query.bind(name.to_owned());
+
+        query = match form_value.clone() {
+            Some(value) => query.bind(value),
+            None => query.bind(Option::<String>::None),
+        };
+
+        query.bind(id).statement().await?;
+
+        Ok(())
+    })
+    .await?;
+
+    let renamed = MasterMedication::find_or_fail(id).await?;
+
+    Ok(Json(json!({
+        "id": renamed.id,
+        "name": renamed.name,
+        "form": renamed.form,
+    })))
+}
+
 /// What a new alias needs: the words, and the master they belong to.
 #[laravel::input]
 #[validate(anyone)]

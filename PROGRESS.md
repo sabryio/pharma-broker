@@ -97,6 +97,14 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   and the monitoring and parsing toggles the groups page used to show.
 - A sync with WhatsApp: the groups page's "sync" button asked the Go bridge to list every group on the
   session. whatsclaw's contract has no such call in the revision we hold, so it is not built.
+- A seeded pharmacy is not clean data: the rows the screenshots show were typed by hand, and a
+  medication name in them may be misspelled. Until slice 1o the screen could only add a name, never
+  correct one - a typo was permanent. `PATCH /api/medications/{master_medication}` now renames a
+  master and keeps its spellings attached; a name another master carries, or a spelling another
+  master owns, is refused `409`.
+- Promoting a spelling to be a master's canonical name in one click: rename covers it by typing, so
+  this is convenience, not a gap. It needs a decision first - whether the spelling it came from stays
+  as an alias or is removed as redundant.
 - The alias lookup in the matcher: `score()` compares the two medication names as strings, so a spelling
   that is an alias of a master does not match the master's own name yet. The alias table exists and is
   curated by hand; nothing reads it on the matching path. The weights module is where a name resolves

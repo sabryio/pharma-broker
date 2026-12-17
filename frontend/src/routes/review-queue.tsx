@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AlertCircle, Check, Loader2, Plus, X } from 'lucide-react'
+import { AlertCircle, Check, Loader2, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
-import { useAddAlias, useAliases, useCreateMaster, useMasters } from '@/hooks/use-curation'
+import { useAddAlias, useAliases, useCreateMaster, useMasters, useRenameMaster } from '@/hooks/use-curation'
 import { useMatches, useReviewMatch } from '@/hooks/use-matches'
 import { formatDateTime } from '@/lib/format'
 
@@ -232,7 +232,29 @@ function CurationPanel() {
 function MasterRow({ id, name, form }: { id: number; name: string; form: string | null }) {
   const { data: aliases, isLoading } = useAliases(id)
   const addAlias = useAddAlias()
+  const rename = useRenameMaster()
   const [spelling, setSpelling] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [draftName, setDraftName] = useState(name)
+  const [draftForm, setDraftForm] = useState(form ?? '')
+
+  const save = () => {
+    if (!draftName.trim()) {
+      return
+    }
+
+    rename.mutate(
+      { id, name: draftName.trim(), form: draftForm.trim() || undefined },
+      {
+        onSuccess: () => {
+          toast.success('Medication renamed')
+          setEditing(false)
+        },
+        onError: (failure) =>
+          toast.error(failure instanceof Error ? failure.message : 'Could not rename the medication'),
+      },
+    )
+  }
 
   const submit = () => {
     if (!spelling.trim()) {
@@ -254,10 +276,48 @@ function MasterRow({ id, name, form }: { id: number; name: string; form: string 
 
   return (
     <li className="flex flex-wrap items-center gap-3 py-4">
-      <div className="min-w-48">
-        <p className="text-sm font-medium text-foreground">{name}</p>
-        {form && <p className="text-xs text-muted-foreground">{form}</p>}
-      </div>
+      {editing ? (
+        <div className="flex min-w-48 flex-col gap-2">
+          <input
+            value={draftName}
+            onChange={(event) => setDraftName(event.target.value)}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+          />
+          <input
+            value={draftForm}
+            onChange={(event) => setDraftForm(event.target.value)}
+            placeholder="form"
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+          />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={save} disabled={rename.isPending || !draftName.trim()}>
+              {rename.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-w-48 items-center gap-2">
+          <div>
+            <p className="text-sm font-medium text-foreground">{name}</p>
+            {form && <p className="text-xs text-muted-foreground">{form}</p>}
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={`Rename ${name}`}
+            onClick={() => {
+              setDraftName(name)
+              setDraftForm(form ?? '')
+              setEditing(true)
+            }}
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
       <div className="flex flex-1 flex-wrap items-center gap-2">
         {isLoading ? (
           <Loader2 className="h-4 w-4 animate-spin text-teal" />

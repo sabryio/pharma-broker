@@ -221,6 +221,16 @@ export const contract = {
       .route({ method: 'GET', path: '/api/medications/{master_medication}/aliases' })
       .input(PageInput.merge(z.object({ master_medication: z.coerce.number().int().positive() })))
       .output(Paginated(MedicationAlias)),
+    rename: oc
+      .route({ method: 'PATCH', path: '/api/medications/{master_medication}' })
+      .input(
+        z.object({
+          master_medication: z.coerce.number().int().positive(),
+          name: z.string().min(1),
+          form: z.string().optional(),
+        }),
+      )
+      .output(z.object({ id: z.number().int(), name: z.string(), form: z.string().nullish() })),
     addAlias: oc
       .route({ method: 'POST', path: '/api/medications/aliases' })
       .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))

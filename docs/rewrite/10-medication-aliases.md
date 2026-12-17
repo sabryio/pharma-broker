@@ -26,3 +26,28 @@ ambiguity this rule exists to remove.
 Whether to lift it is a product decision, not an engineering one: it would mean aliases become
 many-to-many and every match would have to carry the reason it chose one medication over the other.
 Until someone decides that, `409` means "this spelling is taken - be more specific".
+
+## Correcting a name, and what happens to its spellings
+
+A curator types a wrong name on the first day, so a name has to be fixable. `PATCH
+/api/medications/{master_medication}` renames a master and, when the curator corrects that too, its
+form.
+
+**The spellings stay.** An alias points at the master by id, not by name, so a rename moves nothing:
+the shop keeps every spelling it already taught the system, and the corrected name is what the
+matching row will show once names resolve through the alias table. That is the whole reason a rename
+is safe where a re-create is not - re-creating a master would leave its aliases orphaned or force
+them to be retyped.
+
+**A rename that would make one string mean two medications is refused, not merged.** Two cases, both
+`409`:
+- the new name is already another master's name;
+- the new name is a spelling attached to a *different* master.
+
+Renaming a master to one of its *own* spellings is allowed: that string still means exactly one
+medication.
+
+**What is not built, and needs a decision before it is:** promoting an alias to be the master's name
+("the shops write it this way, so make that the canonical name") as a one-click action. Rename
+already covers it by typing, so this is a convenience rather than a gap; it would need a rule about
+what happens to the alias row it came from - kept as a spelling, or removed as now redundant.

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { addAlias, createMaster, getAliases, getMasters } from '@/api/curation'
+import { addAlias, createMaster, getAliases, getMasters, renameMaster } from '@/api/curation'
 
 /** The medications the shop has named. */
 export function useMasters() {
@@ -21,6 +21,16 @@ export function useCreateMaster() {
 
   return useMutation({
     mutationFn: (input: { name: string; form?: string }) => createMaster(input.name, input.form),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medications'] }),
+  })
+}
+
+export function useRenameMaster() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: { id: number; name: string; form?: string }) =>
+      renameMaster(input.id, input.name, input.form),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medications'] }),
   })
 }

@@ -31,6 +31,20 @@ export async function createMaster(name: string, form?: string): Promise<MasterM
   return { id: result.id, name: result.name, form: form ?? null, createdAt: '' }
 }
 
+/**
+ * Correct a medication's name. The spellings stay attached, because they point at the medication
+ * itself - a typo on the first day is fixable without retyping what the shop taught the system.
+ */
+export async function renameMaster(
+  id: number,
+  name: string,
+  form?: string,
+): Promise<MasterMedication> {
+  const result = await contract().medications.rename({ master_medication: id, name, form })
+
+  return { id: result.id, name: result.name, form: result.form ?? null, createdAt: '' }
+}
+
 /** The spellings attached to one medication, which is what a curator adds to and reads. */
 export async function getAliases(masterMedicationId: number): Promise<MedicationAlias[]> {
   const result = await contract().medications.aliases({
