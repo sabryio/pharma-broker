@@ -2,15 +2,16 @@ import { pageOf, toOffer, toRequest } from './offer-adapters'
 import { contract } from './contract'
 import type { ApiResponse, PaginationParams } from '@/schema/api'
 import type { Offer, Request } from '@/schema/offer-request'
+import type { OfferStatus, RequestStatus, StatusFilter } from '@/lib/status'
 
 /**
  * Fetch a page of offers through the contract
  */
 export async function getOffers(
-  params: PaginationParams = {},
+  params: PaginationParams & { status?: StatusFilter<OfferStatus> } = {},
 ): Promise<ApiResponse<Offer[]>> {
-  const { limit = 20, offset = 0 } = params
-  const page = await contract().offers.list(pageOf(params))
+  const { limit = 20, offset = 0, status } = params
+  const page = await contract().offers.list({ ...pageOf(params), status })
 
   return {
     success: true,
@@ -24,10 +25,10 @@ export async function getOffers(
  * Fetch a page of requests through the contract
  */
 export async function getRequests(
-  params: PaginationParams = {},
+  params: PaginationParams & { status?: StatusFilter<RequestStatus> } = {},
 ): Promise<ApiResponse<Request[]>> {
-  const { limit = 20, offset = 0 } = params
-  const page = await contract().requests.list(pageOf(params))
+  const { limit = 20, offset = 0, status } = params
+  const page = await contract().requests.list({ ...pageOf(params), status })
 
   return {
     success: true,

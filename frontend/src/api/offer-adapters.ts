@@ -10,32 +10,6 @@ import type { Offer, Request } from '@/schema/offer-request'
  */
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
-export function toOfferStatus(status: OfferRow['status']): Offer['status'] {
-  switch (status) {
-    case 'active':
-      return 'Active'
-    case 'matched':
-      return 'Matched'
-    case 'expired':
-      return 'Expired'
-    case 'withdrawn':
-      return 'Cancelled'
-  }
-}
-
-export function toRequestStatus(status: RequestRow['status']): Request['status'] {
-  switch (status) {
-    case 'active':
-      return 'Active'
-    case 'matched':
-      return 'Matched'
-    case 'fulfilled':
-      return 'Fulfilled'
-    case 'withdrawn':
-      return 'Cancelled'
-  }
-}
-
 export function toOffer(row: OfferRow): Offer {
   return {
     id: String(row.id),
@@ -45,7 +19,7 @@ export function toOffer(row: OfferRow): Offer {
     medication: row.medication_name,
     form: null,
     concentration: null,
-    status: toOfferStatus(row.status),
+    status: row.status,
     urgency_level: 'Normal',
     expiry_info: row.expiry ?? null,
     ai_confidence: row.confidence,
@@ -69,7 +43,7 @@ export function toRequest(row: RequestRow): Request {
     urgency_level: 'Normal',
     expiry_requirement: null,
     ai_confidence: row.confidence,
-    status: toRequestStatus(row.status),
+    status: row.status,
     master_medication_id: null,
     medication_curated: false,
     confirmed_match_count: 0,

@@ -43,7 +43,7 @@ export function urgencyLevelDisplay(level: UrgencyLevel): string {
   return normalized.charAt(0).toUpperCase() + normalized.slice(1)
 }
 
-export type Offer = Pick<OfferRow, 'created_at' | 'updated_at'> & {
+export type Offer = Pick<OfferRow, 'created_at' | 'updated_at' | 'status'> & {
   id: string
   raw_message_id: string
   participant_id: string
@@ -51,7 +51,6 @@ export type Offer = Pick<OfferRow, 'created_at' | 'updated_at'> & {
   medication: string
   form: string | null
   concentration: string | null
-  status: OfferStatus
   urgency_level: UrgencyLevel
   expiry_info: string | null
   master_medication_id: string | null
@@ -61,7 +60,7 @@ export type Offer = Pick<OfferRow, 'created_at' | 'updated_at'> & {
   ai_confidence: OfferRow['confidence']
 }
 
-export type Request = Pick<RequestRow, 'created_at' | 'updated_at'> & {
+export type Request = Pick<RequestRow, 'created_at' | 'updated_at' | 'status'> & {
   id: string
   raw_message_id: string
   participant_id: string
@@ -71,7 +70,6 @@ export type Request = Pick<RequestRow, 'created_at' | 'updated_at'> & {
   concentration: string | null
   urgency_level: UrgencyLevel
   expiry_requirement: string | null
-  status: OfferStatus
   master_medication_id: string | null
   medication_curated: boolean
   confirmed_match_count: number

@@ -1,10 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
+import { REQUEST_FILTERS, statusLabel, type RequestStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
-import { MatchCountInline } from '@/components/ui/match-count-badge'
 import { ReclassifyDialog } from '@/components/ui/reclassify-dialog'
 import {
-  Flame,
   Filter,
   Plus,
   ChevronLeft,
@@ -30,11 +29,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import type {
-  Request,
-  RequestStatus,
-  UrgencyLevel,
-} from '@/schema/offer-request'
+import type { Request } from '@/schema/offer-request'
 
 export const Route = createFileRoute('/requests')({
   component: Requests,
@@ -42,6 +37,7 @@ export const Route = createFileRoute('/requests')({
 
 function Requests() {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [status, setStatus] = useState<StatusFilter<RequestStatus>>('all')
   const [reclassifyItem, setReclassifyItem] = useState<{
     id: string
     medication: string
@@ -50,6 +46,7 @@ function Requests() {
   const { data, isLoading, isError, error } = useRequests({
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
+    status,
   })
 
   const requests = useMemo(() => data?.data || [], [data])
@@ -66,20 +63,14 @@ function Requests() {
           <span className="font-medium text-foreground">{info.getValue()}</span>
         ),
       }),
-      columnHelper.accessor('confirmed_match_count', {
+      columnHelper.display({
+        id: 'matches',
         header: 'Matches',
-        cell: (info) => (
-          <MatchCountInline count={info.getValue() ?? 0} variant="request" />
+        cell: () => (
+          <Link to="/matches" className="text-sm text-teal underline-offset-4 hover:underline">
+            see the pairs
+          </Link>
         ),
-      }),
-      columnHelper.accessor('urgency_level', {
-        header: 'Urgent',
-        cell: (info) => {
-          const urgency = info.getValue() as UrgencyLevel
-          return urgency !== 'Normal' ? (
-            <Flame className="w-5 h-5 text-amber" />
-          ) : null
-        },
       }),
       columnHelper.accessor('status', {
         header: 'Status',
@@ -90,14 +81,14 @@ function Requests() {
               variant="outline"
               className={cn(
                 'font-medium',
-                status === 'Active'
+                status === 'active'
                   ? 'border-amber/50 text-amber bg-amber/10'
-                  : status === 'Matched'
+                  : status === 'matched'
                     ? 'border-teal/50 text-teal bg-teal/10'
                     : 'border-muted-foreground/50 text-muted-foreground bg-muted/10',
               )}
             >
-              {status}
+              {statusLabel(status)}
             </Badge>
           )
         },
@@ -170,18 +161,23 @@ function Requests() {
 
         {/* Filters */}
         <div className="flex items-center gap-3">
-          <button className="px-4 py-2 rounded-full bg-amber text-primary-foreground text-sm font-medium">
-            All
-          </button>
-          <button className="px-4 py-2 rounded-full bg-secondary text-foreground text-sm font-medium hover:bg-secondary/80 transition-colors">
-            Open
-          </button>
-          <button className="px-4 py-2 rounded-full bg-secondary text-foreground text-sm font-medium hover:bg-secondary/80 transition-colors">
-            Fulfilled
-          </button>
-          <button className="px-4 py-2 rounded-full bg-secondary text-foreground text-sm font-medium hover:bg-secondary/80 transition-colors">
-            Urgent
-          </button>
+          {REQUEST_FILTERS.map((choice) => (
+            <button
+              key={choice.value}
+              onClick={() => {
+                setStatus(choice.value)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }}
+              className={cn(
+                'px-4 py-2 rounded-full text-sm font-medium transition-colors',
+                status === choice.value
+                  ? 'bg-amber text-primary-foreground'
+                  : 'bg-secondary text-foreground hover:bg-secondary/80',
+              )}
+            >
+              {choice.label}
+            </button>
+          ))}
           <button className="ml-auto flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary text-muted-foreground text-sm hover:text-foreground transition-colors">
             <Filter className="w-4 h-4" />
             Filter

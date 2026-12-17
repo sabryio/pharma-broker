@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import {
   AlertCircle,
   ArrowRightLeft,
@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Filter,
   Loader2,
-  MessageCircle,
   MoreHorizontal,
   Plus,
 } from 'lucide-react'
@@ -19,8 +18,8 @@ import {
 import { useMemo, useState } from 'react'
 import type { Offer } from '@/schema/offer-request'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
+import { OFFER_FILTERS, statusLabel, type OfferStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
-import { MatchCountInline } from '@/components/ui/match-count-badge'
 import { ReclassifyDialog } from '@/components/ui/reclassify-dialog'
 import { cn } from '@/lib/utils'
 import { useOffers } from '@/hooks/use-offers-requests'
@@ -38,6 +37,7 @@ export const Route = createFileRoute('/offers')({
 
 function Offers() {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 })
+  const [status, setStatus] = useState<StatusFilter<OfferStatus>>('all')
   const [reclassifyItem, setReclassifyItem] = useState<{
     id: string
     medication: string
@@ -46,6 +46,7 @@ function Offers() {
   const { data, isLoading, isError, error } = useOffers({
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
+    status,
   })
 
   const offers = useMemo(() => data?.data || [], [data])
@@ -62,15 +63,14 @@ function Offers() {
           <span className="font-medium text-foreground">{info.getValue()}</span>
         ),
       }),
-      columnHelper.accessor('confirmed_match_count', {
+      columnHelper.display({
+        id: 'matches',
         header: 'Matches',
-        cell: (info) => (
-          <MatchCountInline count={info.getValue()} variant="offer" />
+        cell: () => (
+          <Link to="/matches" className="text-sm text-teal underline-offset-4 hover:underline">
+            see the pairs
+          </Link>
         ),
-      }),
-      columnHelper.accessor('group_id', {
-        header: 'Source',
-        cell: () => <MessageCircle className="w-5 h-5 text-emerald" />,
       }),
       columnHelper.accessor('status', {
         header: 'Status',
@@ -81,14 +81,14 @@ function Offers() {
               variant="outline"
               className={cn(
                 'font-medium',
-                status === 'Active'
+                status === 'active'
                   ? 'border-emerald/50 text-emerald bg-emerald/10'
-                  : status === 'Matched'
+                  : status === 'matched'
                     ? 'border-teal/50 text-teal bg-teal/10'
                     : 'border-amber/50 text-amber bg-amber/10',
               )}
             >
-              {status}
+              {statusLabel(status)}
             </Badge>
           )
         },
@@ -161,15 +161,23 @@ function Offers() {
 
         {/* Filters */}
         <div className="flex items-center gap-3">
-          <button className="px-4 py-2 rounded-full bg-teal text-primary-foreground text-sm font-medium">
-            All
-          </button>
-          <button className="px-4 py-2 rounded-full bg-secondary text-foreground text-sm font-medium hover:bg-secondary/80 transition-colors">
-            Active
-          </button>
-          <button className="px-4 py-2 rounded-full bg-secondary text-foreground text-sm font-medium hover:bg-secondary/80 transition-colors">
-            Matched
-          </button>
+          {OFFER_FILTERS.map((choice) => (
+            <button
+              key={choice.value}
+              onClick={() => {
+                setStatus(choice.value)
+                setPagination((current) => ({ ...current, pageIndex: 0 }))
+              }}
+              className={cn(
+                'px-4 py-2 rounded-full text-sm font-medium transition-colors',
+                status === choice.value
+                  ? 'bg-teal text-primary-foreground'
+                  : 'bg-secondary text-foreground hover:bg-secondary/80',
+              )}
+            >
+              {choice.label}
+            </button>
+          ))}
           <button className="ml-auto flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary text-muted-foreground text-sm hover:text-foreground transition-colors">
             <Filter className="w-4 h-4" />
             Filter

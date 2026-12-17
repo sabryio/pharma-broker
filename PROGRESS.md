@@ -19,6 +19,14 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   write; the reading and the media fetch are queued from a task spawned after the response, so a slow
   reader cannot hold up whatsclaw's fan-out to the other endpoints on the session. The whole test
   suite runs green for the first time - `cargo test` across all targets, not just `--lib`.
+- Slice 2c: the offers and requests screens stop telling a reader things that are not true. One status
+  vocabulary (`src/lib/status.ts`) feeds both the chips and the badge in a row, and the rows carry the
+  server's own status code with `statusLabel` naming it, so a chip cannot offer a status the rows never
+  show. `GET /api/offers` and `GET /api/requests` take `?status=`, validated against their own enums -
+  an offer is never `fulfilled` and a request is never `expired`, and asking for the other list's word
+  is 422 rather than an empty page. The Urgent column is gone because nothing computes urgency; the
+  Source column that rendered a nil group id is gone; the Matches column is a link to the pairs that
+  exist rather than a count of zero.
 - Slice 1z: weights, and the matcher resolves spellings. `match_weights` holds one row per factor
   with the value the matcher reads, seeded with `same_medication` 80 and `price_within_target` 20;
   `GET /api/weights` lists them and `PATCH /api/weights/{match_weight}` changes a value between 0 and
@@ -139,12 +147,9 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   value to translated label per enum (match status, offer and request status, reading source, chat
   kind, message state), not a lookup by string. A half-translated screen reads as broken rather than
   as not-yet-done, so this is one decision and one migration, not a patch per row.
-- The offers and requests screens carry five things nobody computes, listed here so the slice that
-  rewrites them does not have to rediscover them: the requests filter chips read AI / Open / Fulfilled
-  / Urgent while every row says "Active", so the vocabulary drifted and one chip can only return
-  nothing; the Urgent column is always blank because `urgency_level` is hardcoded 'Normal'; and
-  `participant_id`, `group_id` and `confirmed_match_count` are a nil UUID, a nil UUID and 0 from the
-  adapter. A column that can never show anything is a figure nobody computes, only quieter.
+- Urgency itself, if the shop wants an Urgent column back: nothing computes it, which is why the column
+  is gone rather than empty. The same is true of a participant and group column on those rows - the
+  message behind an offer knows its chat, but the offer row does not carry it yet.
 - A smaller tree to hand over: `assets/` is 21 MB of 34 marketing PNGs (largest
   `egyptian_pharmacy_interior.png` 1.2 MB, `nile_pharma_network.png` 1.0 MB, `hero_banner.png` 856 KB),
   and with history `.git` is 30 MB, which is why a full bundle is 25 MB and cannot be attached. Not a

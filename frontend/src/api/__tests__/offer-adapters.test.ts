@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Offer as OfferRow, Request as RequestRow } from '@contract/contract'
-import { pageOf, toOffer, toOfferStatus, toRequest, toRequestStatus } from '../offer-adapters'
+import { pageOf, toOffer, toRequest } from '../offer-adapters'
+import { statusLabel } from '@/lib/status'
 
 const offerRow: OfferRow = {
   id: 7,
@@ -46,22 +47,19 @@ describe('pageOf', () => {
   })
 })
 
-describe('status translation', () => {
-  // Red if a status the API answers stops mapping, or maps to the wrong badge word.
-  it('maps every offer status', () => {
-    expect(toOfferStatus('active')).toBe('Active')
-    expect(toOfferStatus('matched')).toBe('Matched')
-    expect(toOfferStatus('expired')).toBe('Expired')
-    expect(toOfferStatus('withdrawn')).toBe('Cancelled')
-  })
+describe('status words', () => {
+  // The adapter carries the server's own status code now; the word a person reads comes from one
+  // place, so a badge cannot say "Cancelled" for a status the chips call "Withdrawn" - which is
+  // exactly what the two vocabularies used to do.
+  it('keeps the server code on the row and names it in words', () => {
+    const offer = toOffer(offerRow)
+    const request = toRequest(requestRow)
 
-  // Red if a fulfilled request falls through to Matched again, which would lose the distinction
-  // the requests page draws between matched and done.
-  it('keeps a fulfilled request distinct', () => {
-    expect(toRequestStatus('active')).toBe('Active')
-    expect(toRequestStatus('matched')).toBe('Matched')
-    expect(toRequestStatus('fulfilled')).toBe('Fulfilled')
-    expect(toRequestStatus('withdrawn')).toBe('Cancelled')
+    expect(offer.status).toBe('active')
+    expect(request.status).toBe('fulfilled')
+    expect(statusLabel('active')).toBe('Active')
+    expect(statusLabel('withdrawn')).toBe('Withdrawn')
+    expect(statusLabel('fulfilled')).toBe('Fulfilled')
   })
 
   it('carries the row through to the page shape', () => {
@@ -72,7 +70,6 @@ describe('status translation', () => {
     expect(offer.expiry_info).toBe('4/27')
     expect(offer.ai_confidence).toBe(75)
     expect(offer.id).toBe('7')
-    expect(request.status).toBe('Fulfilled')
     expect(request.ai_confidence).toBe(68)
   })
 })

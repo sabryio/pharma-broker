@@ -226,6 +226,11 @@ export const MatchReviewResult = z.object({
   reviewed_at: z.string().nullish(),
 })
 
+/** What any list can be narrowed by: a page, and a status when the screen offers chips. */
+export const ListInput = PageInput.merge(
+  z.object({ status: z.enum(['all', 'active', 'matched', 'expired', 'fulfilled', 'withdrawn']).optional() }),
+)
+
 export const contract = {
   ai: {
     health: oc.meta(openapi({ method: 'GET', path: '/api/ai/health' })).output(AiHealth),
@@ -355,13 +360,13 @@ export const contract = {
   offers: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/offers' }))
-      .input(PageInput)
+      .input(ListInput)
       .output(Paginated(Offer)),
   },
   requests: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/requests' }))
-      .input(PageInput)
+      .input(ListInput)
       .output(Paginated(Request)),
   },
 }
@@ -373,6 +378,7 @@ export type Contract = typeof contract
  * exists once, in this file; everything else names it.
  */
 export type PageInput = z.infer<typeof PageInput>
+export type ListInput = z.infer<typeof ListInput>
 export type MessageFilter = z.infer<typeof MessageFilter>
 export type SendInput = z.infer<typeof SendInput>
 export type MessageId = z.infer<typeof MessageId>

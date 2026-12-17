@@ -6,6 +6,27 @@ pub struct PageQuery {
     pub per_page: u64,
 }
 
+/// What any list can be narrowed by: a page size and, when the screen offers chips, a status.
+#[laravel::query]
+pub struct ListQuery {
+    #[default = 20]
+    pub per_page: u64,
+    /// Absent or `all` narrows nothing. Any other value is the caller's to validate against its own
+    /// enum, because each list has its own statuses.
+    #[default]
+    pub status: String,
+}
+
+impl ListQuery {
+    /// The status to filter by, or nothing when the page asked for everything.
+    pub fn status(&self) -> laravel::Result<Option<&str>> {
+        match self.status.as_str() {
+            "" | "all" => Ok(None),
+            other => Ok(Some(other)),
+        }
+    }
+}
+
 /// What a list of messages can be narrowed by. Every field is optional: an absent one does not
 /// narrow anything.
 #[laravel::query]

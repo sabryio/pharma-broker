@@ -204,3 +204,20 @@ async fn a_weight_can_be_changed_and_a_value_outside_the_scale_is_refused(app: A
         .assert_ok()
         .assert_json_path("data.0.weight", 55);
 }
+
+#[laravel::test]
+async fn each_list_narrows_by_its_own_statuses_and_refuses_another_lists(app: Application) {
+    // A request is never `expired` and an offer is never `fulfilled`: the two enums differ, and a
+    // filter that quietly accepts the other list's word would answer a page of nothing.
+    app.get("/api/offers?status=active").await.assert_ok();
+    app.get("/api/offers?status=expired").await.assert_ok();
+    app.get("/api/offers?status=fulfilled").await.assert_status(422);
+
+    app.get("/api/requests?status=active").await.assert_ok();
+    app.get("/api/requests?status=fulfilled").await.assert_ok();
+    app.get("/api/requests?status=expired").await.assert_status(422);
+
+    // `all` narrows nothing, which is what the page asks for when no chip is chosen.
+    app.get("/api/offers?status=all").await.assert_ok();
+    app.get("/api/requests").await.assert_ok();
+}
