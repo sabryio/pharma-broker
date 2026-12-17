@@ -1,4 +1,5 @@
 import { oc } from '@orpc/contract'
+import { openapi } from '@orpc/openapi'
 import { z } from 'zod'
 
 /**
@@ -206,23 +207,23 @@ export const MatchReviewResult = z.object({
 
 export const contract = {
   ai: {
-    health: oc.route({ method: 'GET', path: '/api/ai/health' }).output(AiHealth),
+    health: oc.meta(openapi({ method: 'GET', path: '/api/ai/health' })).output(AiHealth),
   },
   medications: {
     list: oc
-      .route({ method: 'GET', path: '/api/medications' })
+      .meta(openapi({ method: 'GET', path: '/api/medications' }))
       .input(PageInput)
       .output(Paginated(MasterMedication)),
     create: oc
-      .route({ method: 'POST', path: '/api/medications' })
+      .meta(openapi({ method: 'POST', path: '/api/medications' }))
       .input(z.object({ name: z.string().min(1), form: z.string().optional() }))
       .output(z.object({ id: z.number().int(), name: z.string() })),
     aliases: oc
-      .route({ method: 'GET', path: '/api/medications/{master_medication}/aliases' })
+      .meta(openapi({ method: 'GET', path: '/api/medications/{master_medication}/aliases' }))
       .input(PageInput.merge(z.object({ master_medication: z.coerce.number().int().positive() })))
       .output(Paginated(MedicationAlias)),
     rename: oc
-      .route({ method: 'PATCH', path: '/api/medications/{master_medication}' })
+      .meta(openapi({ method: 'PATCH', path: '/api/medications/{master_medication}' }))
       .input(
         z.object({
           master_medication: z.coerce.number().int().positive(),
@@ -232,32 +233,32 @@ export const contract = {
       )
       .output(z.object({ id: z.number().int(), name: z.string(), form: z.string().nullish() })),
     addAlias: oc
-      .route({ method: 'POST', path: '/api/medications/aliases' })
+      .meta(openapi({ method: 'POST', path: '/api/medications/aliases' }))
       .input(z.object({ alias: z.string().min(1), master_medication_id: z.number().int().positive() }))
       .output(z.object({ id: z.number().int(), alias: z.string() })),
   },
   participants: {
     list: oc
-      .route({ method: 'GET', path: '/api/participants' })
+      .meta(openapi({ method: 'GET', path: '/api/participants' }))
       .input(PageInput)
       .output(Paginated(Participant)),
   },
   groups: {
     list: oc
-      .route({ method: 'GET', path: '/api/groups' })
+      .meta(openapi({ method: 'GET', path: '/api/groups' }))
       .input(PageInput)
       .output(Paginated(Chat)),
   },
   matches: {
     list: oc
-      .route({ method: 'GET', path: '/api/matches' })
+      .meta(openapi({ method: 'GET', path: '/api/matches' }))
       .input(PageInput.merge(z.object({ status: z.enum(['all', 'pending', 'confirmed', 'rejected']).optional() })))
       .output(Paginated(MatchRow)),
     run: oc
-      .route({ method: 'POST', path: '/api/matches/run' })
+      .meta(openapi({ method: 'POST', path: '/api/matches/run' }))
       .output(z.object({ added: z.number().int() })),
     review: oc
-      .route({ method: 'PATCH', path: '/api/matches/{match}' })
+      .meta(openapi({ method: 'PATCH', path: '/api/matches/{match}' }))
       .input(
         z.object({
           match: z.coerce.number().int().positive(),
@@ -269,43 +270,43 @@ export const contract = {
   },
   messages: {
     list: oc
-      .route({ method: 'GET', path: '/api/messages' })
+      .meta(openapi({ method: 'GET', path: '/api/messages' }))
       .input(PageInput.merge(MessageFilter))
       .output(Paginated(MessageRow)),
     failed: oc
-      .route({ method: 'GET', path: '/api/messages/failed' })
+      .meta(openapi({ method: 'GET', path: '/api/messages/failed' }))
       .output(z.array(z.string())),
     get: oc
-      .route({ method: 'GET', path: '/api/messages/{message}' })
+      .meta(openapi({ method: 'GET', path: '/api/messages/{message}' }))
       .input(MessageId)
       .output(Message),
     delete: oc
-      .route({ method: 'DELETE', path: '/api/messages/{message}' })
+      .meta(openapi({ method: 'DELETE', path: '/api/messages/{message}' }))
       .input(MessageId)
       .output(z.object({ deleted: z.boolean() })),
     reparse: oc
-      .route({ method: 'POST', path: '/api/messages/{message}/reparse' })
+      .meta(openapi({ method: 'POST', path: '/api/messages/{message}/reparse' }))
       .input(MessageId)
       .output(z.object({ queued: z.boolean(), id: z.number().int() })),
     bulkDelete: oc
-      .route({ method: 'POST', path: '/api/messages/bulk/delete' })
+      .meta(openapi({ method: 'POST', path: '/api/messages/bulk/delete' }))
       .input(BulkInput)
       .output(BulkOutcome),
     bulkReparse: oc
-      .route({ method: 'POST', path: '/api/messages/bulk/reparse' })
+      .meta(openapi({ method: 'POST', path: '/api/messages/bulk/reparse' }))
       .input(BulkInput)
       .output(BulkOutcome),
-    send: oc.route({ method: 'POST', path: '/api/messages/text' }).input(SendInput).output(SendResult),
+    send: oc.meta(openapi({ method: 'POST', path: '/api/messages/text' })).input(SendInput).output(SendResult),
   },
   offers: {
     list: oc
-      .route({ method: 'GET', path: '/api/offers' })
+      .meta(openapi({ method: 'GET', path: '/api/offers' }))
       .input(PageInput)
       .output(Paginated(Offer)),
   },
   requests: {
     list: oc
-      .route({ method: 'GET', path: '/api/requests' })
+      .meta(openapi({ method: 'GET', path: '/api/requests' }))
       .input(PageInput)
       .output(Paginated(Request)),
   },

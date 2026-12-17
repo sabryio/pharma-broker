@@ -7,10 +7,9 @@
     "check:server": "tsx src/check-against-server.ts"
   },
   "dependencies": {
-    "@orpc/client": "^1.13.0",
-    "@orpc/contract": "^1.13.0",
-    "@orpc/openapi": "^1.17.4",
-    "@orpc/openapi-client": "^1.13.0",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.0-beta.55",
+    "@orpc/openapi": "2.0.0-beta.55",
     "@types/node": "^26.6.12",
     "zod": "^4.3.6"
   },
