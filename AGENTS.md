@@ -75,3 +75,37 @@ DATABASE_URL='postgres://user:pass@host:5432/pharma_broker_check?sslmode=require
 Two things to know before running it: the test harness sets its own `DATABASE_URL` in
 `src/testing.rs`, so the override belongs there (or in `.env.testing`) rather than only on the command
 line; and every case shares one database, so run it on a database nobody else is using, then drop it.
+
+## Containers
+
+The rewrite ships as five services from two images: `docker-compose.rewrite.yaml` at the repo root.
+It is named `.rewrite` on purpose while the original tree's `docker-compose.yaml` is still in the
+repository; when the original goes, this becomes `docker-compose.yaml`.
+
+What the compose runs, and the two things that are easy to get wrong:
+
+- **postgres**, then a one-shot **migrate** from the server image, then **server** and **worker** from
+  the same image with different commands, then **web** (nginx) as the only published port, 8090.
+- The **worker is not optional**. Readings are queued; with no `queue:work` the app accepts every
+  delivery, stores it, and reads none, and every screen still looks healthy.
+- The **model** comes from Docker Model Runner on the host. The `models:` block injects its endpoint
+  into `AI_BASE_URL` and its name into `AI_MODEL`, which are the variables the app already reads, and
+  sets `--reasoning-budget 0`. The path is `/engines/v1`, not `/v1`; a wrong path looks like a model
+  that is down. Containers reach the host through `extra_hosts: host.docker.internal:host-gateway`.
+
+Running it, on a machine that has Docker (this sandbox has neither Docker nor a route to the host):
+
+```sh
+cp .env.example .env          # set POSTGRES_PASSWORD and the WHATSCLAW_* values
+docker compose -f docker-compose.rewrite.yaml up --build -d
+docker compose -f docker-compose.rewrite.yaml logs -f server worker
+
+# the first message through the webhook, from the host:
+#   POST http://localhost:8090/webhooks/whatsclaw, signed as usual
+# then: the message appears in Raw Messages, the reading appears in AI Health, the matcher runs from
+# the Matches screen, and the pairing appears there.
+```
+
+Nothing in this file has been built or run: the sandbox that wrote it has no Docker binary, no
+socket, and no route to the host's Model Runner. Treat the compose and both Dockerfiles as reviewed
+but unproven until someone runs the sequence above.

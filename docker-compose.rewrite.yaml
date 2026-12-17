@@ -1,0 +1,123 @@
+# pharma-broker (the rewrite) in containers.
+#
+# This file is the rewrite's own compose and does not touch the original tree's docker-compose.yaml,
+# which is still in the repository while both live side by side. When the rewrite replaces the
+# original, this becomes docker-compose.yaml and the other one goes with the tree it belongs to.
+#
+# What runs, and why:
+#
+# - postgres: the shipping engine. The dev database is SQLite, and that divergence hid a real defect
+#   (a duplicate check that only held where ids are assigned at commit under one writer). A container
+#   that runs Postgres is the first place the product runs where it ships, which is worth more than
+#   any harness lane we could have built for it.
+# - migrate: one shot, the same image, `migrate`. The server does not migrate itself, and a wait loop
+#   in an entrypoint is the thing that hides a broken database connection instead of failing on it.
+# - server: the web process, bound to 0.0.0.0 inside the network, publishing nothing.
+# - worker: the same image, `queue:work`. Without it the app stores every message and reads none -
+#   the failure that made the AI-health card necessary. This is the one service that is easy to
+#   forget and impossible to notice: the UI looks healthy and nothing is ever read.
+# - web: nginx, the only published port, serving the SPA and proxying /api and /webhooks.
+#
+# The model: Docker Model Runner on the host, OpenAI-compatible under /engines/v1 (not /v1 - the
+# wrong path looks exactly like a model that is down). The `models:` block injects the endpoint and
+# the model name into the two variables this app already reads, so nothing is hard-coded, and
+# `runtime_flags` turns the reasoning budget off: with it on, Gemma writes its answer into
+# reasoning_content first and every reading costs seconds and tokens that buy nothing.
+#
+# Published ports: web 8090 only. Nothing else is exposed; PharmaBridge already holds 8080.
+name: pharma-broker-rewrite
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pharma_broker}
+      POSTGRES_USER: ${POSTGRES_USER:-pharma}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env next to this file}
+    volumes:
+      # The 18+ layout mounts the parent folder, not /data - keep this if the image is bumped.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pharma} -d ${POSTGRES_DB:-pharma_broker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.rewrite
+    command: ["pharma-broker", "migrate"]
+    environment: &app-env
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8090}
+      DATABASE_URL: postgres://${POSTGRES_USER:-pharma}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-pharma_broker}
+      WHATSCLAW_BASE_URL: ${WHATSCLAW_BASE_URL}
+      WHATSCLAW_SESSION_KEY: ${WHATSCLAW_SESSION_KEY}
+      WHATSCLAW_WEBHOOK_SECRET: ${WHATSCLAW_WEBHOOK_SECRET}
+      WHATSCLAW_OPERATOR_JID: ${WHATSCLAW_OPERATOR_JID}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.rewrite
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - appstorage:/app/storage
+    extra_hosts:
+      # The model runs on the host. Without this, localhost inside the container is the container.
+      - "host.docker.internal:host-gateway"
+    models:
+      gemma4:
+        endpoint_var: AI_BASE_URL
+        model_var: AI_MODEL
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.rewrite
+    command: ["pharma-broker", "queue:work"]
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - appstorage:/app/storage
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    models:
+      gemma4:
+        endpoint_var: AI_BASE_URL
+        model_var: AI_MODEL
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.rewrite
+    ports:
+      # The only published app port. 8090 because PharmaBridge holds 8080 on the same machine.
+      - "8090:80"
+    depends_on:
+      - server
+    restart: unless-stopped
+
+models:
+  gemma4:
+    model: ai/gemma4:latest
+    runtime_flags: ["--reasoning-budget", "0"]
+
+volumes:
+  pgdata:
+  appstorage:

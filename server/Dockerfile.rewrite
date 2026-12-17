@@ -1,0 +1,47 @@
+# The server image for the rewrite.
+#
+# One image, two processes: the web process runs `serve`, the queue process runs `queue:work`.
+# Both are the same binary and need the same environment, which is why the compose runs them from
+# this image rather than from two builds.
+FROM rust:1-bookworm AS build
+
+WORKDIR /build
+
+# Dependencies first, so a source change does not re-download the world.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src && printf 'fn main() {}\n' > src/main.rs && cargo build --release && rm -rf src
+
+COPY . .
+
+# The migrations are read from disk at compile time, so the build fails here if one is missing
+# rather than at the first request.
+RUN cargo build --release
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /build/target/release/pharma-broker /usr/local/bin/pharma-broker
+
+# What the binary needs that a dev machine hides:
+#
+# - It listens on 127.0.0.1:8000 unless told otherwise, so the container passes `--host 0.0.0.0`.
+#   Nothing else in the image makes it reachable.
+# - The database path in .env points at storage/app/database.sqlite, which is not in the image. In a
+#   container the database is Postgres and DATABASE_URL is the only thing that picks it.
+# - The migrations and the schema directory are compiled in; the binary does not read them from disk
+#   at runtime. There is no entrypoint script and no shell dependency beyond libc.
+# - Uploaded media, if any, belongs on a volume rather than the image filesystem.
+WORKDIR /app
+
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    BIND_HOST=0.0.0.0
+
+EXPOSE 8000
+
+VOLUME ["/app/storage"]
+
+CMD ["pharma-broker", "serve", "--host", "0.0.0.0", "--port", "8000"]

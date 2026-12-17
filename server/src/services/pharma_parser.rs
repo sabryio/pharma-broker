@@ -96,10 +96,7 @@ pub async fn read(text: &str, config: &AiParser) -> Result<ModelReading, ReadErr
         .json()
         .map_err(|error| ReadError::before_the_reply(format!("the model's reply was not JSON: {error}")))?;
 
-    let raw_output = payload["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| ReadError::before_the_reply("the model's reply carried no content"))?
-        .to_owned();
+    let raw_output = reply_content(&payload)?;
 
     let reply: Reply = match serde_json::from_str(&raw_output) {
         Ok(reply) => reply,
@@ -112,6 +109,32 @@ pub async fn read(text: &str, config: &AiParser) -> Result<ModelReading, ReadErr
     };
 
     validate(reply, raw_output.clone()).map_err(|message| ReadError::with_the_reply(message, &raw_output))
+}
+
+/// What the model actually answered, or why there is nothing to read.
+///
+/// Gemma-class models write their answer into `reasoning_content` before `content`, and when the
+/// model's reasoning budget is on they can serve only the reasoning. That is a setting on the model
+/// server, not something this code can fix, so it is named: the reasoning is kept as evidence and the
+/// message says which flag to change. Anything else would report a working model as a broken one.
+fn reply_content(payload: &Value) -> Result<String, ReadError> {
+    let content = payload["choices"][0]["message"]["content"].as_str().unwrap_or_default();
+
+    if !content.trim().is_empty() {
+        return Ok(content.to_owned());
+    }
+
+    if let Some(reasoning) = payload["choices"][0]["message"]["reasoning_content"].as_str()
+        && !reasoning.trim().is_empty()
+    {
+        return Err(ReadError::with_the_reply(
+            "the model wrote its answer into reasoning_content and left content empty; turn the \
+             model's reasoning budget off (runtime flag --reasoning-budget 0) and read it again",
+            reasoning,
+        ));
+    }
+
+    Err(ReadError::before_the_reply("the model's reply carried no content"))
 }
 
 fn validate(reply: Reply, raw_output: String) -> Result<ModelReading, String> {
