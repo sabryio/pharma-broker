@@ -4,8 +4,6 @@ import { REQUEST_FILTERS, statusLabel, type RequestStatus, type StatusFilter } f
 import { Badge } from '@/components/ui/badge'
 import { ReclassifyDialog } from '@/components/ui/reclassify-dialog'
 import {
-  Filter,
-  Plus,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -153,10 +151,6 @@ function Requests() {
               )}
             </p>
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber text-primary-foreground font-medium hover:bg-amber/90 transition-colors">
-            <Plus className="w-4 h-4" />
-            New Request
-          </button>
         </div>
 
         {/* Filters */}
@@ -191,10 +185,6 @@ function Requests() {
               {choice.label}
             </button>
           ))}
-          <button className="ml-auto flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary text-muted-foreground text-sm hover:text-foreground transition-colors">
-            <Filter className="w-4 h-4" />
-            Filter
-          </button>
         </div>
 
         {/* Table */}

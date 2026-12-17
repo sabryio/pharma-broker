@@ -4,10 +4,8 @@ import {
   ArrowRightLeft,
   ChevronLeft,
   ChevronRight,
-  Filter,
   Loader2,
   MoreHorizontal,
-  Plus,
 } from 'lucide-react'
 import {
   createColumnHelper,
@@ -153,10 +151,6 @@ function Offers() {
               )}
             </p>
           </div>
-          <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-teal text-primary-foreground font-medium hover:bg-teal/90 transition-colors">
-            <Plus className="w-4 h-4" />
-            Add Offer
-          </button>
         </div>
 
         {/* Filters */}
@@ -191,10 +185,6 @@ function Offers() {
               {choice.label}
             </button>
           ))}
-          <button className="ml-auto flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary text-muted-foreground text-sm hover:text-foreground transition-colors">
-            <Filter className="w-4 h-4" />
-            Filter
-          </button>
         </div>
 
         {/* Table */}
