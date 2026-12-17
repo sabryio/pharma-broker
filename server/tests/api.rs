@@ -329,3 +329,30 @@ async fn every_api_route_answers_401_without_a_session(app: Application) {
         "these routes answer without a session: {unguarded:#?}"
     );
 }
+
+#[laravel::test]
+async fn the_server_declares_no_api_route_the_contract_does_not(_app: Application) {
+    const API_ROUTES: &str = include_str!("../src/routes/api.rs");
+
+    // The framework keeps its route table private, so the router cannot be walked from a test. This
+    // is the next best thing and it catches the case that matters: a route registered on the server
+    // that nobody declared, which is exactly the route that gets added in a hurry without a guard -
+    // it would be invisible to the 401 sweep above, because that sweep walks the contract.
+    let registered = API_ROUTES
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim_start();
+            trimmed.starts_with("route.get(")
+                || trimmed.starts_with("route.post(")
+                || trimmed.starts_with("route.patch(")
+                || trimmed.starts_with("route.delete(")
+        })
+        .count();
+
+    let declared = declared_api_routes().len();
+
+    assert_eq!(
+        registered, declared,
+        "src/routes/api.rs registers {registered} routes but the contract declares {declared}"
+    );
+}

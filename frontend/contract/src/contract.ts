@@ -231,7 +231,11 @@ export const ListInput = PageInput.merge(
   z.object({ status: z.enum(['all', 'active', 'matched', 'expired', 'fulfilled', 'withdrawn']).optional() }),
 )
 
+/** Which framework build the server is, so a deploy can be identified from outside. */
+export const Version = z.object({ laravel: z.string() })
+
 export const contract = {
+  version: oc.meta(openapi({ method: 'GET', path: '/api/version' })).output(Version),
   ai: {
     health: oc.meta(openapi({ method: 'GET', path: '/api/ai/health' })).output(AiHealth),
   },
