@@ -313,6 +313,19 @@ export const contract = {
 }
 
 export type Contract = typeof contract
+
+/**
+ * The types the app uses, inferred from the schemas above rather than written beside them. A shape
+ * exists once, in this file; everything else names it.
+ */
+export type PageInput = z.infer<typeof PageInput>
+export type MessageFilter = z.infer<typeof MessageFilter>
+export type SendInput = z.infer<typeof SendInput>
+export type MessageId = z.infer<typeof MessageId>
+export type BulkOutcome = z.infer<typeof BulkOutcome>
+export type BulkInput = z.infer<typeof BulkInput>
+export type MatchRow = z.infer<typeof MatchRow>
+export type MatchReviewResult = z.infer<typeof MatchReviewResult>
 export type AiHealth = z.infer<typeof AiHealth>
 export type Chat = z.infer<typeof Chat>
 export type MasterMedication = z.infer<typeof MasterMedication>
