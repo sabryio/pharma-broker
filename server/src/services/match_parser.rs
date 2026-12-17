@@ -1,0 +1,105 @@
+use laravel::http::client;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::config::AiParser;
+
+/// What the model is asked for: which of these open posts this one belongs with, and why.
+pub const MATCH_PROMPT: &str = "You are given one post and a list of open posts from other pharmacy groups. Decide which of them this post should be matched with. Reply with one JSON array and nothing else, each item with these keys: post_id, reason. Reply with [] if none of them is a match.";
+
+/// One pairing the model chose: which post, and why in its own words.
+#[derive(Debug, Deserialize)]
+pub struct Suggestion {
+    pub post_id: i64,
+    pub reason: String,
+}
+
+/// One open post, as the model sees it.
+pub struct Candidate {
+    pub post_id: i64,
+    pub medication_name: String,
+    pub concentration: Option<String>,
+    pub text: String,
+}
+
+/// Ask the model which of these candidates the post belongs with.
+///
+/// Rust fetches the candidates and stores the answer; it does not decide. Nothing is filtered by name
+/// first: two people spelling one drug differently is exactly the pair that must not be lost.
+pub async fn choose(post: &str, candidates: &[Candidate], config: &AiParser) -> Result<Vec<Suggestion>, String> {
+    let Some(base_url) = config.base_url.as_deref() else {
+        return Err("AI_BASE_URL is not set".to_owned());
+    };
+
+    let listing: Vec<Value> = candidates
+        .iter()
+        .map(|candidate| {
+            json!({
+                "post_id": candidate.post_id,
+                "medication_name": candidate.medication_name,
+                "concentration": candidate.concentration,
+                "text": candidate.text,
+            })
+        })
+        .collect();
+
+    let mut request = client::post(format!("{}/chat/completions", base_url.trim_end_matches('/'))).accept_json();
+
+    if let Some(key) = config.api_key.as_deref() {
+        request = request.token(key);
+    }
+
+    let response = request
+        .json(json!({
+            "model": config.model,
+            "temperature": 0,
+            "response_format": { "type": "json_object" },
+            "messages": [
+                { "role": "system", "content": MATCH_PROMPT },
+                { "role": "user", "content": json!({ "post": post, "open_posts": listing }).to_string() }
+            ]
+        }))
+        .await
+        .map_err(|error| error.to_string())?;
+
+    if !response.successful() {
+        return Err(format!("the model answered {}", response.status()));
+    }
+
+    let payload: Value = response
+        .json()
+        .map_err(|error| format!("the model's reply was not JSON: {error}"))?;
+    let raw = payload["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| "the model's reply carried no content".to_owned())?;
+
+    let suggestions: Vec<Suggestion> = serde_json::from_str(raw)
+        .map_err(|error| format!("the model's content was not the array we asked for: {error}"))?;
+
+    // Only candidates that were actually offered can be chosen: an id the model invented is not a
+    // pairing, and pairing a post with itself would be worse than no pairing at all.
+    Ok(suggestions
+        .into_iter()
+        .filter(|suggestion| {
+            candidates
+                .iter()
+                .any(|candidate| candidate.post_id == suggestion.post_id)
+        })
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_prompt_asks_for_ids_and_reasons_and_carries_no_rule() {
+        assert!(MATCH_PROMPT.contains("with these keys: post_id, reason"));
+        assert!(MATCH_PROMPT.contains("Reply with [] if none of them is a match."));
+        assert_eq!(
+            MATCH_PROMPT.matches(". ").count() + 1,
+            4,
+            "four sentences: {MATCH_PROMPT}"
+        );
+    }
+}

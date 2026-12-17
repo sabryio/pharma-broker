@@ -7,7 +7,9 @@ use serde_json::json;
 
 use crate::http::pages::{last_page, page_size};
 
-use crate::models::{Match, MatchStatus, Offer, Request};
+use laravel::model::create;
+
+use crate::models::{Match, MatchStatus, Message, Offer, OfferStatus, Request, RequestStatus};
 
 /// A match as the page shows it: the two sides, so the reviewer sees what is being paired without a
 /// second round trip.
@@ -110,6 +112,98 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
         "current_page": current_page,
         "last_page": last_page(total, per_page),
     })))
+}
+
+/// How many open posts one call may carry. The cap bounds a call, not the coverage: every open post
+/// of the opposite kind is offered, in batches, so an old post does not fall out of reach because
+/// newer ones arrived.
+const CANDIDATES_PER_CALL: usize = 25;
+
+/// Pair the open posts the model says belong together.
+///
+/// Rust fetches the candidates, hands them over in batches, and stores what comes back. It does not
+/// rank them, filter them by name, or second-guess a `[]`: the model says none when it is not sure.
+pub async fn run(
+    parser: laravel::config::Section<crate::config::AiParser>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let offers = Offer::query()
+        .filter(Offer::status.eq(OfferStatus::Active))
+        .get()
+        .await?;
+    let requests = Request::query()
+        .filter(Request::status.eq(RequestStatus::Active))
+        .order_by(Request::id.desc())
+        .get()
+        .await?;
+    let existing = Match::query().get().await?;
+
+    // The posts themselves, so the model reads what was said rather than a name the reader stored.
+    let bodies: std::collections::HashMap<i64, String> = Message::query()
+        .get()
+        .await?
+        .into_iter()
+        .map(|message| (message.id, message.body.unwrap_or_default()))
+        .collect();
+
+    let mut added = 0;
+    let mut considered = 0;
+
+    for offer in &offers {
+        let open: Vec<&Request> = requests
+            .iter()
+            .filter(|request| {
+                !existing
+                    .iter()
+                    .any(|matched| matched.offer_id == offer.id && matched.request_id == request.id)
+            })
+            .collect();
+
+        considered += open.len();
+
+        for batch in open.chunks(CANDIDATES_PER_CALL) {
+            let candidates: Vec<crate::services::match_parser::Candidate> = batch
+                .iter()
+                .map(|request| crate::services::match_parser::Candidate {
+                    post_id: request.id,
+                    medication_name: request.medication_name.clone(),
+                    concentration: request.concentration.clone(),
+                    text: bodies.get(&request.message_id).cloned().unwrap_or_default(),
+                })
+                .collect();
+
+            let Ok(suggestions) = crate::services::match_parser::choose(
+                bodies.get(&offer.message_id).map(String::as_str).unwrap_or_default(),
+                &candidates,
+                &parser,
+            )
+            .await
+            else {
+                // A failed call is not a decision: the run says how many pairs it added and how many
+                // posts it offered, and the next run tries again.
+                continue;
+            };
+
+            for suggestion in suggestions {
+                if existing
+                    .iter()
+                    .any(|matched| matched.offer_id == offer.id && matched.request_id == suggestion.post_id)
+                {
+                    continue;
+                }
+
+                create!(Match {
+                    offer_id: offer.id,
+                    request_id: suggestion.post_id,
+                    reason: Some(suggestion.reason),
+                })
+                .await?;
+
+                added += 1;
+            }
+        }
+    }
+
+    Ok(Json(json!({ "added": added, "considered": considered })))
 }
 
 /// What a reviewer sends: the new status, a note when they wrote one, and the price that was agreed

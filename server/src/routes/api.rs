@@ -28,6 +28,7 @@ pub fn routes(route: &mut Router) {
         route.post("/messages/bulk/delete", messages::bulk_destroy);
         route.post("/messages/bulk/reparse", messages::bulk_reparse);
         route.get("/matches", matches::index);
+        route.post("/matches/run", matches::run);
         route.patch("/matches/{match}", matches::review);
         // Moving a post to the other side of the market. The body carries nothing: the row is in the
         // path and the actor comes from the session.

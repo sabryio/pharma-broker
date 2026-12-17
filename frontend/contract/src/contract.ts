@@ -371,6 +371,9 @@ export const contract = {
           unreadable: z.array(z.number().int()),
         }),
       ),
+    run: oc
+      .meta(openapi({ method: 'POST', path: '/api/matches/run' }))
+      .output(z.object({ added: z.number().int(), considered: z.number().int() })),
     review: oc
       .meta(openapi({ method: 'PATCH', path: '/api/matches/{match}' }))
       .input(MatchReviewInput.extend({ match: z.coerce.number().int().positive() }))

@@ -32,6 +32,11 @@ export async function getMatches(
   }
 }
 
+/** Ask the model to pair the open posts. Answers how many pairs it added and how many it offered. */
+export async function runMatcher(): Promise<{ added: number; considered: number }> {
+  return contract().matches.run()
+}
+
 /** Confirm or reject a pairing, with the reviewer's note when they wrote one. */
 export async function reviewMatch(
   id: number,
