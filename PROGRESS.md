@@ -76,7 +76,10 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 - A way to configure the model from Settings: the AI Health banner says the AI part needs setting up
   by whoever installed the system, because no screen exists that a pharmacist could use.
 - Group membership as its own fact: today the participant and the chat are both on the message, which
-  answers "who wrote this, where", not "who is in this group".
+  answers "who wrote this, where", not "who is in this group". With it: member counts, message counts,
+  and the monitoring and parsing toggles the groups page used to show.
+- A sync with WhatsApp: the groups page's "sync" button asked the Go bridge to list every group on the
+  session. whatsclaw's contract has no such call in the revision we hold, so it is not built.
 
 ## Next command
 

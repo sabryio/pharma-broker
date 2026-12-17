@@ -1,62 +1,37 @@
-import apiClient from './client'
-import type {
-  CreateGroupRequest,
-  GroupListResponse,
-  GroupResponse,
-  UpdateGroupRequest,
-} from '@/schema/groups'
+import { contract } from './contract'
 
 /**
- * Fetch all groups from the API
+ * A conversation as the server knows it: the JID, the kind, the name whatsclaw had when the message
+ * arrived, and when this shop first saw it.
+ *
+ * Member counts, message counts, monitoring and parsing flags are not here because nothing computes
+ * them yet. They are facts to build, not figures to print.
  */
-export async function getGroups(): Promise<GroupListResponse> {
-  const response = await apiClient.get<GroupListResponse>('/api/groups')
-  return response.data
+export interface ChatGroup {
+  id: number
+  jid: string
+  kind: 'direct' | 'group'
+  name: string
+  firstSeen: string
 }
 
-/**
- * Fetch a single group by JID
- */
-export async function getGroup(jid: string): Promise<GroupResponse> {
-  const response = await apiClient.get<GroupResponse>(
-    `/api/groups/${encodeURIComponent(jid)}`,
-  )
-  return response.data
+export interface ChatGroupPage {
+  groups: ChatGroup[]
+  total: number
 }
 
-/**
- * Create a new group
- */
-export async function createGroup(
-  request: CreateGroupRequest,
-): Promise<GroupResponse> {
-  const response = await apiClient.post<GroupResponse>('/api/groups', request)
-  return response.data
-}
+/** The conversations this shop has read messages from, newest first. */
+export async function getGroups(page = 1, perPage = 50): Promise<ChatGroupPage> {
+  const result = await contract().groups.list({ page, per_page: perPage })
 
-/**
- * Update a group by JID
- */
-export async function updateGroup(
-  jid: string,
-  request: UpdateGroupRequest,
-): Promise<GroupResponse> {
-  const response = await apiClient.put<GroupResponse>(
-    `/api/groups/${encodeURIComponent(jid)}`,
-    request,
-  )
-  return response.data
-}
-
-/**
- * Delete a group by JID
- */
-export async function deleteGroup(
-  jid: string,
-): Promise<{ success: boolean; message: string }> {
-  const response = await apiClient.delete<{
-    success: boolean
-    message: string
-  }>(`/api/groups/${encodeURIComponent(jid)}`)
-  return response.data
+  return {
+    total: result.total,
+    groups: result.data.map((row) => ({
+      id: row.id,
+      jid: row.jid,
+      kind: row.kind === 'group' ? 'group' : 'direct',
+      name: row.name ?? row.jid,
+      firstSeen: row.created_at,
+    })),
+  }
 }
