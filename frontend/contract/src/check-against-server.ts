@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { Offer, Request } from './contract.js'
+import { Message, Offer, Request } from './contract.js'
 
 const base = process.env.SERVER_URL ?? 'http://127.0.0.1:8000'
 
@@ -14,6 +14,7 @@ async function read(path: string): Promise<unknown> {
   return response.json()
 }
 
+const messages = await read('/api/messages?per_page=5')
 const offers = await read('/api/offers?per_page=5')
 const requests = await read('/api/requests?per_page=5')
 
@@ -34,5 +35,5 @@ const page = (name: string, body: unknown, item: z.ZodTypeAny) => {
 }
 
 console.log(
-  `ok: offers ${page('offers', offers, Offer)}, requests ${page('requests', requests, Request)}`,
+  `ok: messages ${page('messages', messages, Message)}, offers ${page('offers', offers, Offer)}, requests ${page('requests', requests, Request)}`,
 )
