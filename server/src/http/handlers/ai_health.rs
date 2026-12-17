@@ -1,5 +1,6 @@
 use laravel::config::Section;
 use laravel::prelude::*;
+use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::AiParser;
@@ -79,9 +80,35 @@ pub async fn show(parser: Section<AiParser>) -> laravel::Result<Json<serde_json:
         "answering"
     };
 
+    // Whether the queue is being drained. A worker leaves no heartbeat, so the signal is the jobs
+    // themselves: a job that has been waiting more than two minutes means nothing is taking them.
+    // The rule is the age of the oldest waiting job, not a count - a busy worker briefly holds rows
+    // and must not look broken for it.
+    let (pending, stalled) = laravel::db::transaction(async |tx| {
+        let cutoff = laravel::now().minus(2.minutes());
+
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe(
+                "select count(*) as pending, sum(case when available_at <= ? then 1 else 0 end) as stalled from jobs"
+                    .to_owned(),
+            ))
+            .bind(cutoff)
+            .select()
+            .await?;
+
+        let row = rows.first();
+
+        Ok((
+            row.and_then(|row| row.try_get::<i64>("pending").ok()).unwrap_or(0),
+            row.and_then(|row| row.try_get::<i64>("stalled").ok()).unwrap_or(0) > 0,
+        ))
+    })
+    .await?;
+
     Ok(Json(serde_json::json!({
         "state": state,
         "configured": configured,
+        "queue": { "pending": pending, "stalled": stalled },
         "model": parser.model,
         "prompt_version": parser.prompt_version,
         "last_attempt": attempt,

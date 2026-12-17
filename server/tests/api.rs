@@ -17,6 +17,45 @@ async fn the_api_reports_laravels_version(app: Application) {
         .assert_json(json!({ "laravel": laravel::VERSION }));
 }
 
+/// A queued reading that has waited too long means nothing is draining the queue.
+///
+/// The worker leaves no heartbeat, so the signal is the jobs themselves: this case puts a reading on
+/// the queue and ages it past the two-minute rule, and the health screen has to say so. Red if the
+/// rule is dropped - every screen would look healthy while nothing is read, which is exactly what a
+/// person registering a webhook hits.
+#[laravel::test]
+async fn health_says_the_queue_is_not_being_drained(app: Application) {
+    let user = signed_in().await;
+
+    app.get("/api/ai/health")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("queue.stalled", false)
+        .assert_json_path("queue.pending", 0);
+
+    laravel::db::transaction(async |tx| {
+        tx.query(laravel::db::AssertSqlSafe(
+            "insert into jobs (queue, payload, attempts, available_at, created_at) \
+             values ('default', '{}', 0, '2026-12-17T11:00:00Z', '2026-12-17T11:00:00Z')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/ai/health")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("queue.pending", 1)
+        .assert_json_path("queue.stalled", true);
+}
+
 #[laravel::test]
 async fn ai_health_names_the_model_the_server_is_configured_with(app: Application) {
     let user = signed_in().await;

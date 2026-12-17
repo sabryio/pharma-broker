@@ -201,6 +201,7 @@ export const BulkInput = z.object({ ids: z.array(z.number().int().positive()) })
 export const AiHealth = z.object({
   state: z.enum(['no_model', 'failing', 'idle', 'answering']),
   configured: z.boolean(),
+  queue: z.object({ pending: z.number().int(), stalled: z.boolean() }),
   model: z.string(),
   prompt_version: z.string(),
   last_attempt: z

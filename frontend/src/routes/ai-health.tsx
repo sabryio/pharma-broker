@@ -22,7 +22,7 @@ const STATE_NOTE: Record<AiHealth['state'], string> = {
   // Written for the pharmacist, not for whoever wrote the code: there is no Settings screen for
   // the model yet, so naming an environment variable here would be an instruction they cannot take.
   no_model:
-    'Messages are still being read by the built-in reader, which only understands the phrasings it knows. Reading everything needs the AI part set up by whoever installed this system.',
+    'No model is configured, so nothing will be read. Messages still arrive and are stored, but no offer or request comes out of them until whoever installed this system sets the model up.',
   failing: 'The last message could not be read. The error is below.',
   idle: 'Nothing has been read yet. The state below fills in as messages arrive.',
   answering: 'A model is configured and the last message was read.',
@@ -73,6 +73,20 @@ function AiHealthDashboard() {
               </div>
               <p className="mt-2 text-sm text-muted-foreground">{STATE_NOTE[data.state]}</p>
             </div>
+
+            {data.queue.stalled && (
+              <div className="glass-card rounded-xl border-destructive/50 p-6">
+                <div className="flex items-center gap-3">
+                  <AlertCircle className="h-6 w-6 text-destructive" />
+                  <h2 className="text-lg font-semibold text-foreground">Nothing is reading the queue</h2>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  No queue worker is running, so deliveries will be stored and not read. A reading has
+                  been waiting more than two minutes. Whoever installed this system has to start the
+                  worker - until then every message arrives, is stored, and produces nothing.
+                </p>
+              </div>
+            )}
 
             <div className="grid gap-4 md:grid-cols-2">
               <div className="glass-card rounded-xl p-6">
