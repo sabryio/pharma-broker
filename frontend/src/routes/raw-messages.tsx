@@ -132,15 +132,21 @@ function RawMessages() {
     return () => clearTimeout(timer)
   }, [filters.search])
 
-  // Clear selection when data changes
-  useEffect(() => {
-    setRowSelection({})
-  }, [
+  // Clear the selection in the render that sees the page or the filters change. From an effect it
+  // ran after the paint, so for one frame the bulk bar offered actions on rows that were no longer
+  // on screen - the worst possible moment to click "delete selected".
+  const selectionKey = [
     pagination.pageIndex,
     pagination.pageSize,
     debouncedSearch,
     filters.status,
-  ])
+  ].join(':')
+  const [lastSelectionKey, setLastSelectionKey] = useState(selectionKey)
+
+  if (lastSelectionKey !== selectionKey) {
+    setLastSelectionKey(selectionKey)
+    setRowSelection({})
+  }
 
   // Reset pagination on filter change
   const handleFiltersChange = useCallback(

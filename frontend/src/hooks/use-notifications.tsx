@@ -76,14 +76,12 @@ export function useNotifications() {
     return []
   })
 
+  // Read when the state is created rather than from a mount effect: the effect version rendered with
+  // `default` first, so a bell that was already allowed showed "ask me" for one frame on every load.
   const [browserPermission, setBrowserPermission] =
-    useState<NotificationPermission>('default')
-
-  useEffect(() => {
-    if ('Notification' in window) {
-      setBrowserPermission(Notification.permission)
-    }
-  }, [])
+    useState<NotificationPermission>(() =>
+      'Notification' in window ? Notification.permission : 'default',
+    )
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))

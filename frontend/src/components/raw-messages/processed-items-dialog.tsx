@@ -23,24 +23,29 @@ export function ProcessedItemsDialog({
   message,
   onClose,
 }: ProcessedItemsDialogProps) {
-  const [items, setItems] = useState<ProcessedItemsResponse | null>(null)
+  // The items are kept with the id they belong to, and read only while that id is still the one on
+  // screen. Clearing them from an effect meant a closed or changed dialog showed the previous
+  // message's offers for a frame - the shop's own data attributed to the wrong post.
+  const [loaded, setLoaded] = useState<{
+    id: string
+    data: ProcessedItemsResponse
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!message) {
-      setItems(null)
-      return
-    }
+    if (!message) return
+
+    const id = message.id
 
     const fetchItems = async () => {
       setLoading(true)
       setError(null)
       try {
-        const response = await fetch(`/api/raw-messages/${message.id}/items`)
+        const response = await fetch(`/api/raw-messages/${id}/items`)
         const data = await response.json()
         if (data.success) {
-          setItems(data.data)
+          setLoaded({ id, data: data.data })
         } else {
           setError(data.error || 'Failed to load items')
         }
@@ -53,6 +58,9 @@ export function ProcessedItemsDialog({
 
     fetchItems()
   }, [message?.id])
+
+  const items =
+    loaded && message && loaded.id === message.id ? loaded.data : null
 
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleString()

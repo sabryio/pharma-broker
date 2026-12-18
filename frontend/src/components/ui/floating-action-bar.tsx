@@ -1,7 +1,7 @@
 // Floating Action Bar Component
 // Reusable floating action bar for bulk operations with selection count
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback } from 'react'
 import { cn } from '@/lib/utils'
 import {
   X,
@@ -71,10 +71,15 @@ export function FloatingActionBar({
     {},
   )
 
-  // Reset states when selection changes
-  useEffect(() => {
+  // Reset the per-action state when the selection changes, during the render that sees the change.
+  // Doing it from an effect meant one painted frame still showed the previous selection's ticks and
+  // spinners - on a bulk action that reads as "it already ran" when it has not.
+  const [lastCount, setLastCount] = useState(selectedCount)
+
+  if (lastCount !== selectedCount) {
+    setLastCount(selectedCount)
     setActionStates({})
-  }, [selectedCount])
+  }
 
   const handleAction = useCallback(
     (action: ActionConfig) => {
