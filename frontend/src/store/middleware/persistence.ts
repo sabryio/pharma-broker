@@ -40,14 +40,8 @@ const saveRecordings = debounce((recordings: unknown) => {
 
 const saveUiState = debounce((ui: unknown) => {
   try {
-    const uiState = ui as { sidebarCollapsed: boolean; theme: string }
-    localStorage.setItem(
-      STORAGE_KEYS.ui,
-      JSON.stringify({
-        sidebarCollapsed: uiState.sidebarCollapsed,
-        theme: uiState.theme,
-      }),
-    )
+    const uiState = ui as { sidebarCollapsed: boolean }
+    localStorage.setItem(STORAGE_KEYS.ui, JSON.stringify({ sidebarCollapsed: uiState.sidebarCollapsed }))
   } catch (e) {
     console.warn('Failed to persist UI state:', e)
   }
@@ -63,7 +57,6 @@ interface PersistedStateShape {
   }
   ui?: {
     sidebarCollapsed: boolean
-    theme: string
   }
 }
 
@@ -86,10 +79,7 @@ export const persistenceMiddleware: Middleware<object, PersistedStateShape> =
 
     // Persist UI state on UI changes
     if (actionType.startsWith('ui/') && state.ui) {
-      saveUiState({
-        sidebarCollapsed: state.ui.sidebarCollapsed,
-        theme: state.ui.theme,
-      })
+      saveUiState({ sidebarCollapsed: state.ui.sidebarCollapsed })
     }
 
     return result
@@ -159,10 +149,11 @@ export function loadPersistedState(): Record<string, unknown> {
     const uiJson = localStorage.getItem(STORAGE_KEYS.ui)
     if (uiJson) {
       const ui = JSON.parse(uiJson)
+      // A `theme` key written by an older build is ignored rather than restored: the app has one
+      // theme, and a preference nothing reads is a setting that lies about being one.
       result.ui = {
         sidebarCollapsed: ui.sidebarCollapsed ?? false,
         activeModal: null,
-        theme: ui.theme ?? 'system',
         toastQueue: [],
       }
     }

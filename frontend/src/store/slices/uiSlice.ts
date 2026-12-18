@@ -1,5 +1,5 @@
 // UI Slice
-// Global UI state for sidebar, modals, theme, and toasts
+// Global UI state for the sidebar, modals and toasts.
 
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 
@@ -12,14 +12,12 @@ interface ToastItem {
 interface UiState {
   sidebarCollapsed: boolean
   activeModal: string | null
-  theme: 'light' | 'dark' | 'system'
   toastQueue: ToastItem[]
 }
 
 const initialState: UiState = {
   sidebarCollapsed: false,
   activeModal: null,
-  theme: 'system',
   toastQueue: [],
 }
 
@@ -38,9 +36,6 @@ export const uiSlice = createSlice({
     },
     closeModal: (state) => {
       state.activeModal = null
-    },
-    setTheme: (state, action: PayloadAction<'light' | 'dark' | 'system'>) => {
-      state.theme = action.payload
     },
     addToast: (state, action: PayloadAction<Omit<ToastItem, 'id'>>) => {
       state.toastQueue.push({
@@ -66,5 +61,4 @@ export const selectSidebarCollapsed = (state: { ui: UiState }) =>
   state.ui.sidebarCollapsed
 export const selectActiveModal = (state: { ui: UiState }) =>
   state.ui.activeModal
-export const selectTheme = (state: { ui: UiState }) => state.ui.theme
 export const selectToasts = (state: { ui: UiState }) => state.ui.toastQueue
