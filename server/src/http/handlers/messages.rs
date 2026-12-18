@@ -347,21 +347,17 @@ pub async fn store(
         ),
     };
 
-    let stored = create!(Message {
-        external_id: external_id.clone(),
-        provider_message_id: provider_message_id.clone(),
-        direction: "out",
-        peer: form.to.clone(),
-        chat: form.to.clone(),
-        kind: "text",
-        body: Some(form.text.clone()),
-        state: Some(state.clone()),
-        send_error: send_error.clone(),
-        sent_iso: match &outcome {
+    let (stored, already_stored) = record(
+        &form,
+        external_id.clone(),
+        provider_message_id.clone(),
+        state.clone(),
+        send_error.clone(),
+        match &outcome {
             Ok(receipt) => receipt.timestamp.clone(),
             Err(_) => None,
         },
-    })
+    )
     .await?;
 
     Ok(Json(json!({
@@ -369,8 +365,106 @@ pub async fn store(
         "whatsclaw_id": external_id,
         "message_id": provider_message_id,
         "state": state,
-        "duplicate": matches!(&outcome, Ok(receipt) if receipt.duplicate),
+        "duplicate": already_stored || matches!(&outcome, Ok(receipt) if receipt.duplicate),
         "error_code": send_error,
         "detail": detail,
     })))
+}
+
+/// Write the outbound row, or answer with the one that is already there.
+///
+/// A send that comes back with an id this server has already stored is not an error: it is the same
+/// send, either because the gateway honoured the idempotency key or because the caller retried. The
+/// row's id is unique, so the plain insert used to answer 500 - and a shopkeeper whose reply had in
+/// fact gone out was told it failed, which is the worst of both answers.
+async fn record(
+    form: &SendForm,
+    external_id: Option<String>,
+    provider_message_id: Option<String>,
+    state: String,
+    send_error: Option<String>,
+    sent_iso: Option<String>,
+) -> laravel::Result<(Message, bool)> {
+    let written = create!(Message {
+        external_id: external_id.clone(),
+        provider_message_id,
+        direction: "out",
+        peer: form.to.clone(),
+        chat: form.to.clone(),
+        kind: "text",
+        body: Some(form.text.clone()),
+        state: Some(state),
+        send_error,
+        sent_iso,
+    })
+    .await;
+
+    let stored = match written {
+        Ok(row) => row,
+        Err(error) => {
+            let Some(id) = external_id.as_deref() else {
+                return Err(error);
+            };
+
+            match Message::query().filter(Message::external_id.eq(id)).first().await? {
+                Some(existing) => return Ok((existing, true)),
+                None => return Err(error),
+            }
+        }
+    };
+
+    Ok((stored, false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The same send arriving twice is one row, not a 500.
+    ///
+    /// Red if `record` goes back to a plain insert: the second call returns the unique-violation
+    /// error and the screen tells the shopkeeper their reply failed - after it went out.
+    #[tokio::test]
+    async fn a_send_that_lands_twice_is_one_row_and_not_an_error() {
+        let app = crate::testing::create();
+
+        app.scope(async || {
+            let form = SendForm {
+                to: "201000000002".to_owned(),
+                text: "هل العرض ما زال متاحاً؟".to_owned(),
+                idempotency_key: Some("compose-1".to_owned()),
+            };
+
+            let (first, first_duplicate) = record(
+                &form,
+                Some("wa-out-dup".to_owned()),
+                Some("wamid.out.dup".to_owned()),
+                "sent".to_owned(),
+                None,
+                Some("2026-12-18T12:00:00Z".to_owned()),
+            )
+            .await
+            .unwrap();
+
+            let (second, second_duplicate) = record(
+                &form,
+                Some("wa-out-dup".to_owned()),
+                Some("wamid.out.dup".to_owned()),
+                "sent".to_owned(),
+                None,
+                Some("2026-12-18T12:00:00Z".to_owned()),
+            )
+            .await
+            .unwrap();
+
+            assert!(!first_duplicate);
+            assert!(second_duplicate, "the second write must report the row that exists");
+            assert_eq!(first.id, second.id, "the same send is one row");
+
+            let rows: u64 = laravel::db::table("messages").count().await.unwrap();
+
+            assert_eq!(rows, 1);
+        })
+        .await;
+    }
 }

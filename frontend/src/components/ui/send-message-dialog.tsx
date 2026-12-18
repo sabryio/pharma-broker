@@ -2,7 +2,7 @@
 // Reusable dialog for composing and sending WhatsApp messages
 
 import { useForm } from '@tanstack/react-form'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -72,6 +72,12 @@ function SendMessageDialogBody({
 }: SendMessageDialogProps) {
   const [sendError, setSendError] = useState<string | null>(null)
 
+  // One key per compose. A retry of this send - a slow network, a click that looked like it did
+  // nothing, the same words typed again - reuses it, so the gateway answers with the first result
+  // instead of sending a second message to the pharmacy. A new dialog is a new key: the body is
+  // keyed per open, so opening it again is a different message by definition.
+  const referenceId = useRef(`compose-${crypto.randomUUID()}`)
+
   // The dialog's own form: the recipient is carried in it so the contract's schema can check the
   // whole send rather than only the text.
   const form = useForm({
@@ -84,6 +90,7 @@ function SendMessageDialogBody({
         await sendMessageMutation.mutateAsync({
           recipient_jid: value.to,
           content: value.text.trim(),
+          reference_id: referenceId.current,
         })
       } catch (failure) {
         setSendError(failure instanceof Error ? failure.message : 'The message could not be sent')

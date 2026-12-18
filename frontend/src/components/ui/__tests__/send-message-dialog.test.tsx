@@ -46,10 +46,15 @@ describe('the send message dialog', () => {
     fireEvent.click(screen.getByText('Send'))
 
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1))
-    expect(mutateAsync).toHaveBeenCalledWith({
-      recipient_jid: '201000000000@s.whatsapp.net',
-      content: 'هل العرض متاح؟',
-    })
+
+    // The send carries a key, so a retry of this compose returns the first result instead of sending
+    // the pharmacy the same message twice. Red if the key stops being passed.
+    const sent = mutateAsync.mock.calls[0]?.[0] as { recipient_jid: string; content: string; reference_id?: string }
+
+    expect(sent.recipient_jid).toBe('201000000000@s.whatsapp.net')
+    expect(sent.content).toBe('هل العرض متاح؟')
+    expect(typeof sent.reference_id).toBe('string')
+    expect(sent.reference_id?.length).toBeGreaterThan(8)
   })
 
   it('will not send an empty message', async () => {
