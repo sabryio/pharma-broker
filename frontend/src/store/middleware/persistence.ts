@@ -5,7 +5,6 @@ import type { Middleware } from '@reduxjs/toolkit'
 
 const STORAGE_KEYS = {
   preferences: 'pharma-user-preferences',
-  recordings: 'pharma-match-recordings',
   ui: 'pharma-ui-state',
 } as const
 
@@ -30,14 +29,6 @@ const savePreferences = debounce((preferences: unknown) => {
   }
 }, 500)
 
-const saveRecordings = debounce((recordings: unknown) => {
-  try {
-    localStorage.setItem(STORAGE_KEYS.recordings, JSON.stringify(recordings))
-  } catch (e) {
-    console.warn('Failed to persist recordings:', e)
-  }
-}, 1000)
-
 const saveUiState = debounce((ui: unknown) => {
   try {
     const uiState = ui as { sidebarCollapsed: boolean }
@@ -51,9 +42,6 @@ const saveUiState = debounce((ui: unknown) => {
 interface PersistedStateShape {
   session?: {
     preferences: unknown
-  }
-  recordings?: {
-    recordings: unknown
   }
   ui?: {
     sidebarCollapsed: boolean
@@ -70,11 +58,6 @@ export const persistenceMiddleware: Middleware<object, PersistedStateShape> =
     // Persist preferences on session changes
     if (actionType.startsWith('session/') && state.session) {
       savePreferences(state.session.preferences)
-    }
-
-    // Persist recordings on recording changes
-    if (actionType.startsWith('recordings/') && state.recordings) {
-      saveRecordings(state.recordings.recordings)
     }
 
     // Persist UI state on UI changes
@@ -103,45 +86,6 @@ export function loadPersistedState(): Record<string, unknown> {
     }
   } catch (e) {
     console.warn('Failed to load persisted preferences:', e)
-  }
-
-  try {
-    // Load recordings
-    const recordingsJson = localStorage.getItem(STORAGE_KEYS.recordings)
-    if (recordingsJson) {
-      const recordings = JSON.parse(recordingsJson)
-      // Convert date strings back to Date objects
-      for (const key of Object.keys(recordings)) {
-        const recording = recordings[key]
-        recording.startedAt = new Date(recording.startedAt)
-        if (recording.endedAt) {
-          recording.endedAt = new Date(recording.endedAt)
-        }
-        recording.snapshots = recording.snapshots.map(
-          (s: { timestamp: string | Date }) => ({
-            ...s,
-            timestamp: new Date(s.timestamp),
-          }),
-        )
-      }
-      result.recordings = {
-        recordings,
-        activeRecordingId: null,
-        isRecording: true,
-        playback: {
-          recordingId: null,
-          currentIndex: 0,
-          isPlaying: false,
-          speed: 1,
-        },
-        viewMode: 'overview',
-        selectedRecordingId: null,
-        maxRecordings: 50,
-        maxSnapshots: 100,
-      }
-    }
-  } catch (e) {
-    console.warn('Failed to load persisted recordings:', e)
   }
 
   try {

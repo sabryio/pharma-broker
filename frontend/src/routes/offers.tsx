@@ -183,7 +183,7 @@ function Offers() {
                 {error.message || 'Failed to load offers'}
               </p>
               <p className="text-xs text-muted-foreground">
-                Make sure the backend is running on port 8082
+                Make sure the server is running
               </p>
             </div>
           ) : offers.length === 0 ? (

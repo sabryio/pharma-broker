@@ -12,11 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AiHealthRouteImport } from './routes/ai-health'
 import { Route as AuditRouteImport } from './routes/audit'
-import { Route as DebugRecordingsRouteImport } from './routes/debug-recordings'
 import { Route as GroupsRouteImport } from './routes/groups'
 import { Route as MatchesRouteImport } from './routes/matches'
 import { Route as OffersRouteImport } from './routes/offers'
-import { Route as ParsingReviewRouteImport } from './routes/parsing-review'
 import { Route as PriorityMedicationsRouteImport } from './routes/priority-medications'
 import { Route as RawMessagesRouteImport } from './routes/raw-messages'
 import { Route as RequestsRouteImport } from './routes/requests'
@@ -38,11 +36,6 @@ const AuditRoute = AuditRouteImport.update({
   path: '/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DebugRecordingsRoute = DebugRecordingsRouteImport.update({
-  id: '/debug-recordings',
-  path: '/debug-recordings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const GroupsRoute = GroupsRouteImport.update({
   id: '/groups',
   path: '/groups',
@@ -56,11 +49,6 @@ const MatchesRoute = MatchesRouteImport.update({
 const OffersRoute = OffersRouteImport.update({
   id: '/offers',
   path: '/offers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ParsingReviewRoute = ParsingReviewRouteImport.update({
-  id: '/parsing-review',
-  path: '/parsing-review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PriorityMedicationsRoute = PriorityMedicationsRouteImport.update({
@@ -93,11 +81,9 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
   '/audit': typeof AuditRoute
-  '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
   '/offers': typeof OffersRoute
-  '/parsing-review': typeof ParsingReviewRoute
   '/priority-medications': typeof PriorityMedicationsRoute
   '/raw-messages': typeof RawMessagesRoute
   '/requests': typeof RequestsRoute
@@ -108,11 +94,9 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
   '/audit': typeof AuditRoute
-  '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
   '/offers': typeof OffersRoute
-  '/parsing-review': typeof ParsingReviewRoute
   '/priority-medications': typeof PriorityMedicationsRoute
   '/raw-messages': typeof RawMessagesRoute
   '/requests': typeof RequestsRoute
@@ -124,11 +108,9 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/ai-health': typeof AiHealthRoute
   '/audit': typeof AuditRoute
-  '/debug-recordings': typeof DebugRecordingsRoute
   '/groups': typeof GroupsRoute
   '/matches': typeof MatchesRoute
   '/offers': typeof OffersRoute
-  '/parsing-review': typeof ParsingReviewRoute
   '/priority-medications': typeof PriorityMedicationsRoute
   '/raw-messages': typeof RawMessagesRoute
   '/requests': typeof RequestsRoute
@@ -141,11 +123,9 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-health'
     | '/audit'
-    | '/debug-recordings'
     | '/groups'
     | '/matches'
     | '/offers'
-    | '/parsing-review'
     | '/priority-medications'
     | '/raw-messages'
     | '/requests'
@@ -156,11 +136,9 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-health'
     | '/audit'
-    | '/debug-recordings'
     | '/groups'
     | '/matches'
     | '/offers'
-    | '/parsing-review'
     | '/priority-medications'
     | '/raw-messages'
     | '/requests'
@@ -171,11 +149,9 @@ export interface FileRouteTypes {
     | '/'
     | '/ai-health'
     | '/audit'
-    | '/debug-recordings'
     | '/groups'
     | '/matches'
     | '/offers'
-    | '/parsing-review'
     | '/priority-medications'
     | '/raw-messages'
     | '/requests'
@@ -187,11 +163,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AiHealthRoute: typeof AiHealthRoute
   AuditRoute: typeof AuditRoute
-  DebugRecordingsRoute: typeof DebugRecordingsRoute
   GroupsRoute: typeof GroupsRoute
   MatchesRoute: typeof MatchesRoute
   OffersRoute: typeof OffersRoute
-  ParsingReviewRoute: typeof ParsingReviewRoute
   PriorityMedicationsRoute: typeof PriorityMedicationsRoute
   RawMessagesRoute: typeof RawMessagesRoute
   RequestsRoute: typeof RequestsRoute
@@ -222,13 +196,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/debug-recordings': {
-      id: '/debug-recordings'
-      path: '/debug-recordings'
-      fullPath: '/debug-recordings'
-      preLoaderRoute: typeof DebugRecordingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/groups': {
       id: '/groups'
       path: '/groups'
@@ -248,13 +215,6 @@ declare module '@tanstack/react-router' {
       path: '/offers'
       fullPath: '/offers'
       preLoaderRoute: typeof OffersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/parsing-review': {
-      id: '/parsing-review'
-      path: '/parsing-review'
-      fullPath: '/parsing-review'
-      preLoaderRoute: typeof ParsingReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/priority-medications': {
@@ -299,11 +259,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AiHealthRoute: AiHealthRoute,
   AuditRoute: AuditRoute,
-  DebugRecordingsRoute: DebugRecordingsRoute,
   GroupsRoute: GroupsRoute,
   MatchesRoute: MatchesRoute,
   OffersRoute: OffersRoute,
-  ParsingReviewRoute: ParsingReviewRoute,
   PriorityMedicationsRoute: PriorityMedicationsRoute,
   RawMessagesRoute: RawMessagesRoute,
   RequestsRoute: RequestsRoute,

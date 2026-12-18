@@ -17,14 +17,7 @@ const preloadedState = loadPersistedState()
 export const store = configureStore({
   reducer: rootReducer,
   preloadedState,
-  middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: {
-        // Ignore Date objects in recordings
-        ignoredPaths: ['recordings.recordings'],
-        ignoredActions: ['recordings/addSnapshot', 'recordings/startRecording'],
-      },
-    }).concat(persistenceMiddleware),
+  middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(persistenceMiddleware),
   devTools: import.meta.env.DEV,
 })
 
@@ -38,7 +31,5 @@ export {
   useUiActions,
   useFilterActions,
   useSessionActions,
-  useReviewQueueActions,
   useMatchReviewsActions,
-  useRecordingsActions,
 } from './hooks'

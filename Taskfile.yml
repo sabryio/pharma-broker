@@ -1,167 +1,16 @@
 version: "3"
 
 vars:
-  CORE_DIR: core
-  BRIDGE_DIR: bridge
   FRONTEND_DIR: frontend
 
 tasks:
   default:
-    desc: Build all services
+    desc: List what this repository can do
     cmds:
-      - task: core:build
-      - task: bridge:build
-
-  # ============================================================================
-  # Core (Rust)
-  # ============================================================================
-
-  core:build:
-    desc: Build the Rust core engine
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo build --release
-    sources:
-      - "{{.CORE_DIR}}/src/**/*.rs"
-      - "{{.CORE_DIR}}/Cargo.toml"
-    generates:
-      - "{{.CORE_DIR}}/target/release/pharma-core.exe"
-
-  core:dev:
-    desc: Run Rust core in dev mode
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run
-
-  core:check:
-    desc: Check Rust code compiles
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo check
-
-  core:test:
-    desc: Run Rust tests
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo test
-
-  # --- Core Binaries ---
-
-  core:analyze-models:
-    desc: Deep AI model quality analysis across multiple LLMs
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin analyze-models
-
-  core:bench-parser:
-    desc: AI parser benchmark with concurrent performance testing
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin bench-parser
-
-  core:bench-hybrid-rag:
-    desc: Benchmark hybrid RAG filtering performance impact
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin bench-hybrid-rag
-
-  core:compare-models:
-    desc: Compare AI parsing across multiple LLM models
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin compare-models
-
-  core:monitor:
-    desc: Interactive TUI for group monitoring and config
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin monitor
-
-  core:parse-cli:
-    desc: Interactive CLI for testing AI parsing with messages
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin parse-cli
-
-  core:pipeline-sim:
-    desc: Full end-to-end pipeline simulation (ingestion to matching)
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin pipeline-sim
-
-  core:refresh-embeddings:
-    desc: Seed medications from JSON and refresh embeddings
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin refresh-embeddings
-
-  core:reset-db:
-    desc: "DANGER: Reset database (truncate and reseed)"
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin reset-db
-
-  core:vector-search:
-    desc: Vector similarity search playground (RAG testing)
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --bin vector-search
-
-  core:analysis:
-    desc: Run data quality analysis (Rust port of Python scripts)
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --package pharma-analysis -- {{.CLI_ARGS}}
-
-  core:analysis:all:
-    desc: Run all data analysis phases
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --package pharma-analysis -- all
-
-  core:analysis:health:
-    desc: Run database health check
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --package pharma-analysis -- health
-
-  core:analysis:quality:
-    desc: Run data quality analysis
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --package pharma-analysis -- quality
-
-  core:analysis:matching:
-    desc: Run matching engine analysis
-    dir: "{{.CORE_DIR}}"
-    cmds:
-      - cargo run --package pharma-analysis -- matching
-
-  # ============================================================================
-  # Bridge (Go)
-  # ============================================================================
-
-  bridge:build:
-    desc: Build the Go WhatsApp bridge
-    dir: "{{.BRIDGE_DIR}}"
-    cmds:
-      - go build -o pharma-bridge.exe .
-    sources:
-      - "{{.BRIDGE_DIR}}/**/*.go"
-    generates:
-      - "{{.BRIDGE_DIR}}/pharma-bridge.exe"
-
-  bridge:dev:
-    desc: Run Go bridge
-    dir: "{{.BRIDGE_DIR}}"
-    cmds:
-      - go run .
-
-  bridge:test:
-    desc: Run Go tests
-    dir: "{{.BRIDGE_DIR}}"
-    cmds:
-      - go test ./...
+      # The default used to build the Rust core and the Go bridge. Both are gone - the rewrite in
+      # `server/` and `frontend/` is the application now - so a bare `task` says what is left rather
+      # than failing on a directory that no longer exists.
+      - task --list
 
   # ============================================================================
   # Frontend (Bun + React + Vite)
@@ -200,19 +49,19 @@ tasks:
   frontend:docker:
     desc: Run frontend in Docker with live reload
     cmds:
-      - docker compose up frontend -d
+      - docker compose -f docker-compose.rewrite.yaml up frontend -d
 
   frontend:docker:rebuild:
     desc: Rebuild frontend Docker image and restart (use after adding new dependencies)
     cmds:
-      - docker compose down frontend
-      - docker compose build frontend --no-cache
-      - docker compose up frontend -d
+      - docker compose -f docker-compose.rewrite.yaml down frontend
+      - docker compose -f docker-compose.rewrite.yaml build frontend --no-cache
+      - docker compose -f docker-compose.rewrite.yaml up frontend -d
 
   frontend:docker:logs:
     desc: View frontend Docker logs
     cmds:
-      - docker compose logs frontend -f
+      - docker compose -f docker-compose.rewrite.yaml logs frontend -f
 
   # ============================================================================
   # Docker Compose
@@ -221,12 +70,12 @@ tasks:
   up:
     desc: Start all services with Docker Compose
     cmds:
-      - docker compose up -d
+      - docker compose -f docker-compose.rewrite.yaml up -d
 
   down:
     desc: Stop all services
     cmds:
-      - docker compose down
+      - docker compose -f docker-compose.rewrite.yaml down
 
   build:
     desc: Build all services
@@ -243,23 +92,23 @@ tasks:
   restart:
     desc: Restart all services
     cmds:
-      - docker compose restart
+      - docker compose -f docker-compose.rewrite.yaml restart
 
   logs:
     desc: View logs from all services
     cmds:
-      - docker compose logs -f core bridge
+      - docker compose -f docker-compose.rewrite.yaml logs -f
 
   # ============================================================================
   # Development
   # ============================================================================
 
   dev:
-    desc: Run all services locally (requires 2 terminals)
+    desc: Run the app locally (server and web, two terminals)
     cmds:
       - msg "Run in separate terminals:"
-      - msg "  Terminal 1 - task core:dev"
-      - msg "  Terminal 2 - task bridge:dev"
+      - msg "  Terminal 1 - cd server && cargo run"
+      - msg "  Terminal 2 - task frontend:dev"
 
   # ============================================================================
   # Database
@@ -268,7 +117,7 @@ tasks:
   db:up:
     desc: Start PostgreSQL
     cmds:
-      - docker compose up -d postgres
+      - docker compose -f docker-compose.rewrite.yaml up -d postgres
 
   db:migrate:
     desc: Run database migrations
@@ -276,32 +125,29 @@ tasks:
       - docker compose exec postgres psql -U postgres -d pharmabroker -f /docker-entrypoint-initdb.d/001_initial_schema.sql
 
   db:fresh:
-    desc: Fresh database - stop services, remove volumes, rebuild core, and restart
+    desc: Fresh database - stop services, remove the volume, and restart
     cmds:
-      - docker compose down
+      - docker compose -f docker-compose.rewrite.yaml down
       - cmd: docker volume rm pharmabroker_postgres_data 2>$null
         platforms: [windows]
         ignore_error: true
       - cmd: docker volume rm pharmabroker_postgres_data 2>/dev/null || true
         platforms: [linux, darwin]
         ignore_error: true
-      - docker compose build core
-      - docker compose up -d
+      - docker compose -f docker-compose.rewrite.yaml up -d
 
   # ============================================================================
   # Health Checks
   # ============================================================================
 
   health:
-    desc: Check health of all services
+    desc: Check the rewrite's health endpoint
     cmds:
-      - cmd: powershell -Command "Invoke-RestMethod http://localhost:8080/health | ConvertTo-Json"
+      # 8090 is the rewrite's published port (loopback only). 8080 and 5050 belonged to the core and
+      # the Go bridge, which are gone.
+      - cmd: powershell -Command "Invoke-RestMethod http://localhost:8090/health | ConvertTo-Json"
         platforms: [windows]
-      - cmd: powershell -Command "Invoke-RestMethod http://localhost:5050/health | ConvertTo-Json"
-        platforms: [windows]
-      - cmd: curl -s http://localhost:8080/health | jq
-        platforms: [linux, darwin]
-      - cmd: curl -s http://localhost:5050/health | jq
+      - cmd: curl -s http://localhost:8090/health | jq
         platforms: [linux, darwin]
 
   # ============================================================================
@@ -311,9 +157,7 @@ tasks:
   clean:
     desc: Clean all build artifacts
     cmds:
-      - cmd: powershell -Command "if (Test-Path 'core/target') { Remove-Item -Recurse -Force 'core/target' }"
+      - cmd: powershell -Command "if (Test-Path 'server/target') { Remove-Item -Recurse -Force 'server/target' }"
         platforms: [windows]
-      - cmd: powershell -Command "if (Test-Path 'bridge/pharma-bridge.exe') { Remove-Item -Force 'bridge/pharma-bridge.exe' }"
-        platforms: [windows]
-      - cmd: rm -rf core/target bridge/pharma-bridge
+      - cmd: rm -rf server/target
         platforms: [linux, darwin]
