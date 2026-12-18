@@ -61,6 +61,7 @@ pub async fn index(Query(query): Query<ListQuery>) -> laravel::Result<Json<serde
     // post: the same text arriving from three groups is one post seen in three places.
     let ids: Vec<i64> = page.data.iter().map(|row| row.id).collect();
     let groups = crate::http::paged::groups_for("requests", &ids).await?;
+    let stated = crate::http::terms::terms_for("requests", &ids).await?;
 
     let mut answer = serde_json::to_value(page).unwrap_or_default();
 
@@ -74,6 +75,9 @@ pub async fn index(Query(query): Query<ListQuery>) -> laravel::Result<Json<serde
 
             if let Some(object) = row.as_object_mut() {
                 object.insert("groups".to_owned(), serde_json::json!(seen));
+                // What the post stated, from its reading. Written on every row, present or not, so
+                // the screen reads one shape and a missing field is never a guess.
+                stated.get(&ids[index]).cloned().unwrap_or_default().insert_into(object);
             }
         }
     }

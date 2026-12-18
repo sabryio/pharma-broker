@@ -30,6 +30,18 @@ pub struct MessageReading {
     pub kind: Option<ReadingKind>,
     pub medication_name: Option<String>,
     pub concentration: Option<String>,
+    /// What the post stated: how many, in what, at what price, expiring when. Each absent when the
+    /// post did not state it - never a zero and never an empty string.
+    pub quantity: Option<String>,
+    pub unit: Option<String>,
+    pub price: Option<String>,
+    pub expiry: Option<String>,
+    /// The words in the post each value was taken from, so a wrong value can be traced to the
+    /// sentence it came from rather than argued about.
+    pub quantity_text: Option<String>,
+    pub unit_text: Option<String>,
+    pub price_text: Option<String>,
+    pub expiry_text: Option<String>,
     pub confidence: Option<u8>,
     /// Why the model did not answer, when it did not.
     pub error: Option<String>,

@@ -2165,3 +2165,154 @@ async fn a_receipt_moves_the_outbound_row_forward_and_never_back(app: Applicatio
         "a late delivered must not overwrite read"
     );
 }
+
+/// The four things a post states reach the row, with the words each was taken from.
+///
+/// Red before the columns existed: the insert has nowhere to put them and the query below fails on
+/// a column that is not there. Red after, if the reader stops carrying them through: the stored
+/// value is null where the model stated one. The words are asserted beside the values because they
+/// are the only way a wrong value can be traced back to the sentence it came from.
+#[laravel::test]
+async fn a_reading_keeps_what_the_post_stated_and_the_words_it_came_from(app: Application) {
+    let _model = model_says(
+        r#"{"kind":"offer","medication_name":"اوجمنتين","concentration":"1جم","confidence":90,"quantity":"20","unit":"علبة","price":"95","expiry":"2028","quantity_text":"20 علبه","unit_text":"علبه","price_text":"سعر 95","expiry_text":"ت 28"}"#,
+    );
+
+    let body = delivery("wamid-140", "متوفر اوجمنتين 20 علبه سعر 95 ت 28");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-140")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    for (column, expected) in [
+        ("quantity", "20"),
+        ("unit", "علبة"),
+        ("price", "95"),
+        ("expiry", "2028"),
+        ("quantity_text", "20 علبه"),
+        ("unit_text", "علبه"),
+        ("price_text", "سعر 95"),
+        ("expiry_text", "ت 28"),
+    ] {
+        let stored: Option<String> = laravel::db::table("message_readings").value(column).await.unwrap();
+
+        assert_eq!(stored.as_deref(), Some(expected), "{column} was not kept");
+    }
+}
+
+/// A post that states no price stores no price, not an empty string.
+///
+/// The prompt tells the model to leave an unstated field out, and this is the half of that promise
+/// the server has to keep: an empty string would read as a price the shop wrote and left blank, and
+/// nothing downstream could tell it from one the model never found.
+#[laravel::test]
+async fn a_post_that_states_no_price_stores_no_price_rather_than_an_empty_one(app: Application) {
+    let _model = model_says(
+        r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90,"quantity":"20","unit":"علبة","quantity_text":"20 علبه","unit_text":"علبه"}"#,
+    );
+
+    let body = delivery("wamid-141", "متوفر اوجمنتين 20 علبه");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-141")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    let quantity: Option<String> = laravel::db::table("message_readings").value("quantity").await.unwrap();
+    let price: Option<String> = laravel::db::table("message_readings").value("price").await.unwrap();
+    let expiry: Option<String> = laravel::db::table("message_readings").value("expiry").await.unwrap();
+
+    assert_eq!(quantity.as_deref(), Some("20"), "the stated quantity is kept");
+    assert!(price.is_none(), "no price was stated, so none is stored: {price:?}");
+    assert!(expiry.is_none(), "no expiry was stated, so none is stored: {expiry:?}");
+}
+
+/// The answer the card reads carries what the post stated, taken from the reading.
+///
+/// Red if the offers list stops attaching them - the card would show a name and a concentration and
+/// none of what the shop actually said - and red if an absent value comes back as an empty string,
+/// which is why the second half asserts the JSON is null rather than merely falsy.
+#[laravel::test]
+async fn the_offers_answer_carries_what_the_post_stated(app: Application) {
+    let _model = model_says(
+        r#"{"kind":"offer","medication_name":"اوجمنتين","concentration":"1جم","confidence":90,"quantity":"20","unit":"علبة","price":"95","expiry":"2028","quantity_text":"20 علبه","unit_text":"علبه","price_text":"سعر 95","expiry_text":"ت 28"}"#,
+    );
+
+    let body = delivery("wamid-150", "متوفر اوجمنتين 20 علبه سعر 95 ت 28");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-150")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("offers", 1).await;
+
+    let user = signed_in().await;
+
+    app.get("/api/offers?message_id=1")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("data.0.quantity", "20")
+        .assert_json_path("data.0.unit", "علبة")
+        .assert_json_path("data.0.price", "95")
+        .assert_json_path("data.0.expiry", "2028")
+        .assert_json_path("data.0.price_text", "سعر 95");
+}
+
+/// A post that stated no price answers null, and the row still answers.
+///
+/// Red if the join to the reading drops a post with nothing stated, or if the field arrives as an
+/// empty string: a screen that prints "" for a price is a screen that shows a price the shop never
+/// wrote.
+#[laravel::test]
+async fn a_post_that_stated_no_price_answers_null(app: Application) {
+    let _model = model_says(
+        r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90,"quantity":"20","unit":"علبة","quantity_text":"20 علبه","unit_text":"علبه"}"#,
+    );
+
+    let body = delivery("wamid-151", "متوفر اوجمنتين 20 علبه");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-151")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("offers", 1).await;
+
+    let user = signed_in().await;
+
+    app.get("/api/offers?message_id=1")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.quantity", "20")
+        .assert_json_path("data.0.price", serde_json::Value::Null)
+        .assert_json_path("data.0.expiry", serde_json::Value::Null);
+}

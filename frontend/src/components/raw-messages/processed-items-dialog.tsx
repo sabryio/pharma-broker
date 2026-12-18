@@ -20,6 +20,42 @@ interface ProcessedItemsDialogProps {
   onClose: () => void
 }
 
+/**
+ * What the post stated: how many and in what, at what price, expiring when.
+ *
+ * Each chip carries the words the value was taken from in its title, so a price a reviewer doubts
+ * can be read back in the sentence the model read it in without opening the raw post. A value the
+ * post never stated has no chip at all: the card prints nothing rather than a zero or an empty
+ * label, because "the shop named no price" and "the price is blank" are different facts.
+ */
+function StatedTerms({ item }: { item: Offer | Request }) {
+  const quantity = [item.quantity, item.unit].filter(Boolean).join(' ')
+  const chips = [
+    { key: 'quantity', text: quantity, source: item.quantity_text },
+    { key: 'price', text: item.price, source: item.price_text },
+    { key: 'expiry', text: item.expiry, source: item.expiry_text },
+  ].filter((chip) => chip.text)
+
+  if (chips.length === 0) return null
+
+  return (
+    // A group with a name, because a row of bare numbers reads as nothing to a screen reader: the
+    // name is what tells it these are the terms the post stated.
+    <div role="group" aria-label="ما ذكره المنشور" className="mt-1 flex flex-wrap items-center gap-1.5">
+      {chips.map((chip) => (
+        <Badge
+          key={chip.key}
+          variant="outline"
+          className="text-[10px] font-normal"
+          title={chip.source ?? undefined}
+        >
+          {chip.text}
+        </Badge>
+      ))}
+    </div>
+  )
+}
+
 export function ProcessedItemsDialog({
   message,
   onClose,
@@ -134,6 +170,7 @@ export function ProcessedItemsDialog({
                                 {item.concentration}
                               </p>
                             )}
+                            <StatedTerms item={item} />
                           </div>
                           <Badge
                             variant="secondary"
@@ -180,6 +217,7 @@ export function ProcessedItemsDialog({
                                 {item.concentration}
                               </p>
                             )}
+                            <StatedTerms item={item} />
                           </div>
                           <Badge
                             variant="secondary"

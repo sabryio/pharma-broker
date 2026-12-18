@@ -147,6 +147,19 @@ export const Offer = z.object({
   message_id: z.number().int(),
   medication_name: z.string(),
   concentration: z.string().nullish(),
+  // What the post stated, read from the reading that produced this row. Absent stays absent: a
+  // post that named no price answers null, never an empty string, so the card can tell "the shop
+  // stated no price" from "the reading predates the field".
+  quantity: z.string().nullish(),
+  unit: z.string().nullish(),
+  price: z.string().nullish(),
+  expiry: z.string().nullish(),
+  // The words in the post each value was taken from, so a wrong value can be traced to the sentence
+  // it came from rather than argued about.
+  quantity_text: z.string().nullish(),
+  unit_text: z.string().nullish(),
+  price_text: z.string().nullish(),
+  expiry_text: z.string().nullish(),
   status: z.enum(['active', 'matched', 'expired', 'withdrawn']),
   reading_id: z.number().int().nullish(),
   confidence: z.number().int().min(0).max(100),
@@ -159,6 +172,19 @@ export const Request = z.object({
   message_id: z.number().int(),
   medication_name: z.string(),
   concentration: z.string().nullish(),
+  // What the post stated, read from the reading that produced this row. Absent stays absent: a
+  // post that named no price answers null, never an empty string, so the card can tell "the shop
+  // stated no price" from "the reading predates the field".
+  quantity: z.string().nullish(),
+  unit: z.string().nullish(),
+  price: z.string().nullish(),
+  expiry: z.string().nullish(),
+  // The words in the post each value was taken from, so a wrong value can be traced to the sentence
+  // it came from rather than argued about.
+  quantity_text: z.string().nullish(),
+  unit_text: z.string().nullish(),
+  price_text: z.string().nullish(),
+  expiry_text: z.string().nullish(),
   status: z.enum(['active', 'matched', 'fulfilled', 'withdrawn']),
   reading_id: z.number().int().nullish(),
   confidence: z.number().int().min(0).max(100),

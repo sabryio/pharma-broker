@@ -14,6 +14,19 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             // model answered, and the absence of a name is the point of it.
             table.string("medication_name").nullable();
             table.string("concentration").nullable().nullable();
+            // What the post stated about how many, in what, at what price and expiring when, plus the
+            // words each value was taken from. Nullable all the way through, because the post may
+            // state none of them: a reading of a post with no price has no price, and an empty string
+            // here would be a price the shop wrote and left blank, which nothing downstream could
+            // tell from a value the model never found.
+            table.string("quantity").nullable();
+            table.string("unit").nullable();
+            table.string("price").nullable();
+            table.string("expiry").nullable();
+            table.string("quantity_text").nullable();
+            table.string("unit_text").nullable();
+            table.string("price_text").nullable();
+            table.string("expiry_text").nullable();
             table.small_integer("confidence").nullable();
             table.text("error").nullable();
             table.timestamps();
