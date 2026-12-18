@@ -469,9 +469,18 @@ export const contract = {
     show: oc
       .meta(openapi({ method: 'GET', path: '/api/session' }))
       .input(z.object({}))
-      // `whatsclaw_configured` is the server's answer to "is a WhatsApp session linked", so the raw
-      // list can say why a reply is unavailable instead of disabling a button silently.
-      .output(z.object({ name: z.string(), email: z.string(), whatsclaw_configured: z.boolean() })),
+      // Two facts, because a reply needs both: `whatsclaw_configured` says a gateway is set up at
+      // all, and `whatsclaw_status` says whether that gateway's session can send right now - the
+      // gateway's own `connected`/`disconnected`/`qr_pending`, or `unreachable` when it did not
+      // answer, or `unconfigured` when there is no gateway to ask.
+      .output(
+        z.object({
+          name: z.string(),
+          email: z.string(),
+          whatsclaw_configured: z.boolean(),
+          whatsclaw_status: z.string(),
+        }),
+      ),
   },
   stats: {
     get: oc

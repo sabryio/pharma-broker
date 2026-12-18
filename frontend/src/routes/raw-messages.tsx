@@ -60,7 +60,18 @@ function RawMessages() {
   // Send message dialog state
   const [replyToMessage, setReplyToMessage] = useState<RawMessage | null>(null)
   const session = useSession()
-  const whatsappLinked = session.data?.whatsclaw_configured ?? false
+  // Both facts, because they answer different questions: `configured` is "a gateway is set up",
+  // `status` is "its session can send right now". The reply gate needs the second one and used to be
+  // given only the first, so a dropped session still offered replies.
+  const whatsappConfigured = session.data?.whatsclaw_configured ?? false
+  const whatsappStatus = session.data?.whatsclaw_status ?? 'unreachable'
+
+  // One object, memoised on the two fields: the reply handler depends on it, and a fresh object every
+  // render would rebuild the handler on every render - the defect this whole batch started with.
+  const whatsapp = useMemo(
+    () => ({ configured: whatsappConfigured, status: whatsappStatus }),
+    [whatsappConfigured, whatsappStatus],
+  )
 
   // Delete confirmation dialog state
   const [deleteDialogState, setDeleteDialogState] = useState<{
@@ -288,7 +299,7 @@ function RawMessages() {
 
     // Why this message cannot be answered is a state with a sentence, not a toast naming a field:
     // the person has to know whether to wait, to re-link the session, or that nothing can be done.
-    const state = replyState({ participantJid: message.participantJid }, whatsappLinked)
+    const state = replyState({ participantJid: message.participantJid }, whatsapp)
 
     if (!state.possible) {
       toast.error(state.sentence)
@@ -301,7 +312,7 @@ function RawMessages() {
     })
 
     setReplyToMessage(message)
-  }, [whatsappLinked])
+  }, [whatsapp])
 
   // View processed items handler
   const handleViewItems = useCallback((message: RawMessage) => {

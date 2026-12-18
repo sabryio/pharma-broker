@@ -7,7 +7,11 @@
  */
 export type ReplyState =
   | { possible: true }
-  | { possible: false; code: 'no_destination' | 'session_not_linked' | 'not_a_whatsapp_address'; sentence: string }
+  | {
+      possible: false
+      code: 'no_destination' | 'session_not_linked' | 'session_not_live' | 'not_a_whatsapp_address'
+      sentence: string
+    }
 
 /**
  * What the row carries about where a reply would go. Both fields are optional because a message can
@@ -18,10 +22,16 @@ export interface ReplyAddress {
 }
 
 /**
- * `configured` is the server's own answer to "is a WhatsApp session linked": the screen cannot know,
- * and a button that is enabled because the browser guessed is the silent failure this replaces.
+ * Two facts from the server, and they are different claims: `configured` is "a gateway is set up",
+ * `status` is "that gateway's session can send right now" (`connected`, or the gateway's own word for
+ * why not, or `unreachable` when it did not answer). The screen cannot know either, and a button
+ * enabled because the browser guessed is the silent failure this replaces.
  */
-export function replyState(row: ReplyAddress, configured: boolean): ReplyState {
+export function replyState(
+  row: ReplyAddress,
+  session: { configured: boolean; status: string },
+): ReplyState {
+  const configured = session.configured
   const jid = row.participantJid?.trim() ?? ''
 
   if (jid === '') {
@@ -47,6 +57,20 @@ export function replyState(row: ReplyAddress, configured: boolean): ReplyState {
       code: 'session_not_linked',
       sentence:
         'Replies are not set up on this server yet: no WhatsApp session is linked, so nothing can be sent. Whoever installed this system has to link the session, and then this button works.',
+    }
+  }
+
+  // Configured and still not sending: the gateway answered, and its session is not connected. This
+  // is a different sentence from the one above because it needs a different thing from the reader -
+  // the link exists, so re-linking it is not the fix; the session has to come back.
+  if (session.status !== 'connected') {
+    return {
+      possible: false,
+      code: 'session_not_live',
+      sentence:
+        session.status === 'unreachable'
+          ? 'The WhatsApp gateway did not answer, so nothing can be sent right now. This is not a setting to change: the gateway has to be running, and this button works once it answers.'
+          : `The WhatsApp session is ${session.status}, so nothing can be sent right now. This is not a setting to change: the session has to connect again, and this button works once it does.`,
     }
   }
 

@@ -742,3 +742,21 @@ async fn the_offers_and_requests_lists_narrow_to_one_message(app: Application) {
         .await
         .assert_status(422);
 }
+
+/// The session answer carries two facts, and the reply gate needs both.
+///
+/// `whatsclaw_configured` says a gateway is set up; `whatsclaw_status` says whether its session can
+/// send right now. Red if the second field disappears - the gate would fall back to the first alone,
+/// which is how a dropped session came to offer replies it could not send.
+#[laravel::test]
+async fn the_session_answer_carries_the_gateways_own_status(app: Application) {
+    let user = signed_in().await;
+
+    let response = app.get("/api/session").acting_as(&user).await;
+
+    response.assert_ok().assert_json_path("whatsclaw_configured", true);
+
+    // The test environment has a gateway configured but nothing listening, so the probe fails and the
+    // status is "unreachable" - a fact of its own, not a guess at disconnected.
+    response.assert_json_path("whatsclaw_status", "unreachable");
+}
