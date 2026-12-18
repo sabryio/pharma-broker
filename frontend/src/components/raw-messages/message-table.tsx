@@ -74,6 +74,29 @@ interface MessageTableProps {
   onReply?: (message: RawMessage) => void
 }
 
+// The sort arrow is a component, so it lives at module level and is told what to show. Defined
+// inside MessageTable it was a new function identity on every render, which made the columns memo
+// rebuild every time and made the memo's own dependency list a lie: it listed sortBy and sortOrder,
+// which the closure read, and not SortIcon, which is what it actually captured.
+function SortIcon({
+  field,
+  sortBy,
+  sortOrder,
+}: {
+  field: SortField
+  sortBy: SortField
+  sortOrder: SortOrder
+}) {
+  if (sortBy !== field) {
+    return <ArrowUpDown className="w-3 h-3 opacity-40" />
+  }
+  return sortOrder === 'asc' ? (
+    <ArrowUp className="w-3 h-3" />
+  ) : (
+    <ArrowDown className="w-3 h-3" />
+  )
+}
+
 export function MessageTable({
   messages,
   sortBy,
@@ -93,18 +116,6 @@ export function MessageTable({
   const hasSelection = !!onRowSelectionChange
   const hasActions =
     onReprocess || onDelete || onCopyContent || onViewGroup || onReply
-
-  // Sort icon component
-  const SortIcon = ({ field }: { field: SortField }) => {
-    if (sortBy !== field) {
-      return <ArrowUpDown className="w-3 h-3 opacity-40" />
-    }
-    return sortOrder === 'asc' ? (
-      <ArrowUp className="w-3 h-3" />
-    ) : (
-      <ArrowDown className="w-3 h-3" />
-    )
-  }
 
   // Define columns
   const columns = useMemo(
@@ -147,7 +158,7 @@ export function MessageTable({
             className="flex items-center gap-1 hover:text-foreground transition-colors"
           >
             Time
-            <SortIcon field="timestamp" />
+            <SortIcon field="timestamp" sortBy={sortBy} sortOrder={sortOrder} />
           </button>
         ),
         cell: (info) => (
@@ -377,6 +388,11 @@ export function MessageTable({
   )
 
   // Create table instance
+  // TanStack Table's hook is one React Compiler cannot analyse, so the compiler skips this
+  // component. That is a property of the library, not of this file: the alternative is dropping the
+  // table library or hand-writing the table's state, and neither buys anything on this screen. The
+  // rule stays at error so the next incompatible import is a decision, not a default.
+  // oxlint-disable-next-line react/incompatible-library
   const table = useReactTable({
     data: messages,
     columns,

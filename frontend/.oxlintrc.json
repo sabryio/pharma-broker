@@ -18,10 +18,10 @@
   "rules": {
     "no-console": "off",
     "react/react-in-jsx-scope": "off",
-    "react-hooks/exhaustive-deps": "warn",
-    "react/set-state-in-effect": "warn",
-    "react/incompatible-library": "warn",
-    "react/purity": "warn"
+    "react-hooks/exhaustive-deps": "error",
+    "react/set-state-in-effect": "error",
+    "react/incompatible-library": "error",
+    "react/purity": "error"
   },
   "ignorePatterns": [
     "dist/**",

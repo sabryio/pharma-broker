@@ -10,6 +10,11 @@ import { formatDateTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
 import { pairingSentence } from '@/lib/unreadable'
 
+// A stable empty list. `data?.matches ?? []` made a new array on every render, so the grouping memo
+// below rebuilt on every render and its dependency list was decorative - the cost of a memo with
+// none of the benefit.
+const NO_MATCHES: NonNullable<ReturnType<typeof useMatches>['data']>['matches'] = []
+
 export const Route = createFileRoute('/matches')({
   component: Matches,
 })
@@ -57,7 +62,7 @@ function Matches() {
   const [lastRun, setLastRun] = useState<{ added: number; considered: number; failed: number } | null>(null)
   const [prices, setPrices] = useState<Record<number, string>>({})
 
-  const matches = data?.matches ?? []
+  const matches = data?.matches ?? NO_MATCHES
   const lastPage = data?.lastPage ?? 1
 
   // What the server could not read, in one sentence that names the kind and the ids. A pairing whose

@@ -301,7 +301,7 @@ function RawMessages() {
     })
 
     setReplyToMessage(message)
-  }, [])
+  }, [whatsappLinked])
 
   // View processed items handler
   const handleViewItems = useCallback((message: RawMessage) => {

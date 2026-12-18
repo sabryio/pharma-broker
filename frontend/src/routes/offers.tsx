@@ -97,6 +97,11 @@ function Offers() {
     [columnHelper],
   )
 
+  // TanStack Table's hook is one React Compiler cannot analyse, so the compiler skips this
+  // component. That is a property of the library, not of this file: the alternative is dropping the
+  // table library or hand-writing the table's state, and neither buys anything on this screen. The
+  // rule stays at error so the next incompatible import is a decision, not a default.
+  // oxlint-disable-next-line react/incompatible-library
   const table = useReactTable({
     data: offers,
     columns,

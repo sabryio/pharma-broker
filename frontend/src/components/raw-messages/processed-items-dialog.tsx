@@ -36,11 +36,13 @@ export function ProcessedItemsDialog({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!message) return
+  const messageId = message?.id
 
-    const id = message.id
-    const messageId = Number(id)
+  useEffect(() => {
+    if (messageId === undefined) return
+
+    const id = messageId
+    const messageNumber = Number(id)
     let current = true
 
     const load = async () => {
@@ -49,8 +51,8 @@ export function ProcessedItemsDialog({
 
       try {
         const [offers, requests] = await Promise.all([
-          contract().offers.list({ message_id: messageId, per_page: 100 }),
-          contract().requests.list({ message_id: messageId, per_page: 100 }),
+          contract().offers.list({ message_id: messageNumber, per_page: 100 }),
+          contract().requests.list({ message_id: messageNumber, per_page: 100 }),
         ])
 
         if (current) {
@@ -74,7 +76,7 @@ export function ProcessedItemsDialog({
     return () => {
       current = false
     }
-  }, [message?.id])
+  }, [messageId])
 
   const offers = loaded && message && loaded.id === message.id ? loaded.offers : []
   const requests = loaded && message && loaded.id === message.id ? loaded.requests : []
