@@ -660,3 +660,85 @@ async fn health_answers_without_a_session(app: Application) {
         .assert_json_path("status", "ok")
         .assert_json_path("database", "ok");
 }
+
+/// One message's posts can be asked for on their own, and a filter that is not a number is refused.
+///
+/// The raw-messages screen opens a post and asks what was read out of it. Red if the filter is
+/// dropped - the dialog then shows every post in the shop under a heading that says one message - or
+/// if a bad value is quietly ignored instead of answering 422.
+#[laravel::test]
+async fn the_offers_and_requests_lists_narrow_to_one_message(app: Application) {
+    let user = signed_in().await;
+
+    let (first, second) = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for jid in ["201000000001@s.whatsapp.net", "201000000002@s.whatsapp.net"] {
+            tx.query(AssertSqlSafe(
+                "insert into chats (jid, kind, name, created_at, updated_at) \
+                 values (?, 'direct', null, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(jid.to_owned())
+            .statement()
+            .await?;
+        }
+
+        for (peer, body) in [("201000000001", "متوفر اوجمنتين"), ("201000000002", "محتاج لوسك")] {
+            tx.query(AssertSqlSafe(
+                "insert into messages (external_id, direction, peer, chat, kind, body, created_at, updated_at) \
+                 values (?, 'inbound', ?, 'direct', 'text', ?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(format!("{peer}-msg"))
+            .bind(peer.to_owned())
+            .bind(body.to_owned())
+            .statement()
+            .await?;
+        }
+
+        let rows = tx
+            .query(AssertSqlSafe("select id from messages order by id".to_owned()))
+            .select()
+            .await?;
+
+        let ids: Vec<i64> = rows
+            .iter()
+            .map(|row| row.try_get::<i64>("id"))
+            .collect::<laravel::Result<Vec<_>>>()?;
+
+        for (index, id) in ids.iter().enumerate() {
+            tx.query(AssertSqlSafe(
+                "insert into offers (message_id, medication_name, status, confidence, created_at, updated_at) \
+                 values (?, ?, 'active', 90, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(*id)
+            .bind(format!("دوا {}", index + 1))
+            .statement()
+            .await?;
+        }
+
+        Ok((ids.first().copied().unwrap_or(0), ids.last().copied().unwrap_or(0)))
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/api/offers?message_id={first}"))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("data.0.message_id", first);
+
+    app.get(format!("/api/requests?message_id={second}"))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 0);
+
+    app.get("/api/offers?message_id=not-a-number")
+        .acting_as(&user)
+        .await
+        .assert_status(422);
+}

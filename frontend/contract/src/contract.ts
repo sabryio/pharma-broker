@@ -307,7 +307,12 @@ export const MatchReviewResult = z.object({
 
 /** What any list can be narrowed by: a page, and a status when the screen offers chips. */
 export const ListInput = PageInput.merge(
-  z.object({ status: z.enum(['all', 'active', 'matched', 'expired', 'fulfilled', 'withdrawn']).optional() }),
+  z.object({
+    status: z.enum(['all', 'active', 'matched', 'expired', 'fulfilled', 'withdrawn']).optional(),
+    // Only the posts read from one message, which is what the raw-messages screen asks for when it
+    // opens one post's results. Absent narrows nothing.
+    message_id: z.coerce.number().int().positive().optional(),
+  }),
 )
 
 /** Which framework build the server is, so a deploy can be identified from outside. */

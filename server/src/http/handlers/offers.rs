@@ -10,8 +10,8 @@ use crate::models::{Offer, OfferStatus};
 /// and the shop saw an empty list where it had rows. Now that row is named in `unreadable` and the
 /// rest are shown, which is the difference between a list that is short and a list that lies.
 pub async fn index(Query(query): Query<ListQuery>) -> laravel::Result<Json<serde_json::Value>> {
-    let mut filter = None;
-    let mut binds = Vec::new();
+    let mut conditions: Vec<String> = Vec::new();
+    let mut binds: Vec<String> = Vec::new();
 
     if let Some(status) = query.status()? {
         let status = match status {
@@ -29,9 +29,27 @@ pub async fn index(Query(query): Query<ListQuery>) -> laravel::Result<Json<serde
             .and_then(|value| value.as_str().map(str::to_owned))
             .unwrap_or_default();
 
-        filter = Some("status = ?".to_owned());
+        conditions.push("status = ?".to_owned());
         binds.push(stored);
     }
+
+    // One message's posts, which is what the raw-messages screen asks for when it opens one.
+    match query.message_id() {
+        // A value that is not a number is the caller's mistake, not a filter that quietly narrows
+        // nothing: 422 rather than every message's posts under a heading that says one message.
+        None => laravel::abort!(422),
+        Some(Some(message_id)) => {
+            conditions.push("message_id = ?".to_owned());
+            binds.push(message_id.to_string());
+        }
+        Some(None) => {}
+    }
+
+    let filter = if conditions.is_empty() {
+        None
+    } else {
+        Some(conditions.join(" and "))
+    };
 
     let page = page::<Offer>(
         "offers",

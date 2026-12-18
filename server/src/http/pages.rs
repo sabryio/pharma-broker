@@ -15,6 +15,20 @@ pub struct ListQuery {
     /// enum, because each list has its own statuses.
     #[default]
     pub status: String,
+    /// Only the posts read from one message. Empty narrows nothing. It is a string here and parsed by
+    /// the caller, because a query string is text and a bad one should answer 422 rather than 500.
+    #[default]
+    pub message_id: String,
+}
+
+impl ListQuery {
+    /// The message to narrow to, or nothing when the page asked for every message's posts.
+    pub fn message_id(&self) -> Option<Option<i64>> {
+        match self.message_id.trim() {
+            "" => Some(None),
+            other => other.parse::<i64>().ok().map(Some),
+        }
+    }
 }
 
 impl ListQuery {
