@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { pairingSentence, prioritySentence } from '@/lib/unreadable'
+import { pairingSentence, prioritySentence, rowsSentence } from '@/lib/unreadable'
 
 /**
  * The banner says which row, not only how many.
@@ -41,6 +41,16 @@ describe('what a list says about the rows it could not read', () => {
     expect(sentence).toContain('1 offer could not be read')
     expect(sentence).toContain('2 requests could not be read')
     expect(sentence).toContain('Their ids are 5, 6.')
+  })
+
+  it('names the messages a single-kind list could not read', () => {
+    expect(rowsSentence([], 'message', 'messages')).toBeNull()
+
+    const sentence = rowsSentence([7, 8], 'message', 'messages')
+
+    expect(sentence).toContain('2 messages could not be read')
+    expect(sentence).toContain('Their ids are 7, 8.')
+    expect(sentence).toContain('still in the shop')
   })
 
   it('says a priority row is missing, and separately that a medication name is', () => {

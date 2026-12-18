@@ -5,6 +5,7 @@ use serde_json::json;
 
 use crate::config::Whatsclaw;
 use crate::http::pages::{MessageQuery, last_page, page_size};
+use crate::http::partial::{Partial, placeholders, read};
 use crate::jobs::ParseMessage;
 use crate::models::{Message, Offer, Request};
 use crate::services::whatsclaw_send::{SendError, send_text};
@@ -261,24 +262,37 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
     // only decided which ids are on this page and what their readings say.
     let ids: Vec<i64> = found.iter().map(|(id, _, _, _, _)| *id).collect();
 
-    let mut messages = if ids.is_empty() {
-        Vec::new()
+    // Read one row at a time, so a single value the decoder refuses costs that row and not the page.
+    // Decoding the page as a set is what used to turn one bad value into an empty list, and the id is
+    // already known here - so a row this version cannot read is named instead of dropped.
+    let messages = if ids.is_empty() {
+        Partial {
+            rows: Vec::new(),
+            failed: Vec::new(),
+        }
     } else {
-        Message::query()
-            .filter(laravel::db::any(ids.iter().map(|id| Message::id.eq(*id))))
-            .get()
-            .await?
+        read::<Message>(
+            format!("select * from messages where id in ({})", placeholders(ids.len())),
+            ids,
+        )
+        .await?
     };
 
+    // The loop below is the one place a row is called unreadable: every id on this page is in
+    // `found`, so an id missing from the decoded rows is exactly a row that could not be read. Taking
+    // the reader's own `failed` list as well would name the same id twice.
+    let mut unreadable: Vec<i64> = Vec::new();
+    let mut decoded = messages.rows;
     let mut rows: Vec<MessageRow> = Vec::new();
 
     for (id, processed, reading_error, offer_count, request_count) in found {
-        let Some(position) = messages.iter().position(|message| message.id == id) else {
+        let Some(position) = decoded.iter().position(|message| message.id == id) else {
+            unreadable.push(id);
             continue;
         };
 
         rows.push(MessageRow {
-            message: messages.remove(position),
+            message: decoded.remove(position),
             processed,
             reading_error,
             offer_count,
@@ -288,6 +302,9 @@ pub async fn index(Query(query): Query<MessageQuery>) -> laravel::Result<Json<se
 
     Ok(Json(json!({
         "data": rows,
+        // Messages this page could not read, by id. Empty is the normal answer; a number here means
+        // the page must say so rather than show a list that is quietly one row short.
+        "unreadable": unreadable,
         "total": total,
         "per_page": per_page,
         "current_page": page,

@@ -98,6 +98,8 @@ export async function getRawMessages(
     success: true,
     data: result.data.map(toRawMessage),
     error: null,
+    // Ids the server could not read, so the page can name them instead of showing a short list.
+    unreadable: result.unreadable,
     meta: { total: result.total, limit, offset },
   }
 }

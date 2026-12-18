@@ -1869,3 +1869,71 @@ async fn a_priority_whose_medication_cannot_be_read_is_shown_with_the_medication
         .assert_json_path("medications_unreadable.0", master)
         .assert_json_path("total", 1);
 }
+
+/// The raw messages list shows the rows it can read and names the one it cannot.
+///
+/// Red if the list goes back to reading the page's messages as a set: one value the decoder refuses
+/// fails the request and the shop sees an error where every message belongs. The ids are known before
+/// the model read, so a row that cannot be decoded is named rather than dropped.
+#[laravel::test]
+async fn the_message_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let _model = model_reads(&[(
+        "متوفر",
+        json!({ "kind": "offer", "medication_name": "اوجمنتين", "confidence": 90 }),
+    )]);
+    let user = signed_in().await;
+
+    for (id, text) in [
+        ("wamid-90", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-91", "متوفر اوجمنتين 10 علب سعر 90"),
+        ("wamid-92", "متوفر اوجمنتين 5 علب سعر 88"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("messages", 3).await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from messages".to_owned()))
+            .select()
+            .await?;
+
+        let id = rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0);
+
+        // A time column holding something that is not a time: the row exists, this version cannot
+        // read it, and the list has to say which one rather than return two of three.
+        tx.query(AssertSqlSafe(
+            "update messages set created_at = 'not-a-time' where id = ?".to_owned(),
+        ))
+        .bind(id)
+        .statement()
+        .await?;
+
+        Ok(id)
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/messages")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 2)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 3);
+}

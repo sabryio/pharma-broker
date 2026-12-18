@@ -83,3 +83,22 @@ export function prioritySentence(unreadable: number[], medications: number[]): s
 
   return parts.length > 0 ? parts.join(' ') : null
 }
+
+/**
+ * A list whose rows are all one kind: the ids, and the fact that they are still there.
+ *
+ * `one` and `many` are the caller's words for its own rows, because "1 row" says nothing on a screen
+ * where the reader has to go and find it.
+ */
+export function rowsSentence(unreadable: number[], one: string, many: string): string | null {
+  if (unreadable.length === 0) {
+    return null
+  }
+
+  return (
+    `${unreadable.length} ${plural(unreadable.length, one, many)} could not be read and ` +
+    `${plural(unreadable.length, 'is', 'are')} not shown, though ` +
+    `${plural(unreadable.length, 'it is', 'they are')} still in the shop's data. ` +
+    `${plural(unreadable.length, 'Its id is', 'Their ids are')} ${ids(unreadable)}.`
+  )
+}

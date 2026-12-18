@@ -14,6 +14,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 
 import { replyState } from '@/lib/reply-state'
+import { rowsSentence } from '@/lib/unreadable'
 import { useSession } from '@/hooks/use-session'
 import type { RowSelectionState } from '@tanstack/react-table'
 import {
@@ -95,6 +96,10 @@ function RawMessages() {
   // Derived data
   const messages = useMemo(() => data?.data || [], [data])
   const totalCount = data?.meta?.total || 0
+
+  // The rows the server could not read, named: a list that quietly returns nine of ten is the same
+  // lie as one that returns none.
+  const unreadableSentence = rowsSentence(data?.unreadable ?? [], 'message', 'messages')
   const { totalPages, currentPage } = calculatePagination(
     totalCount,
     pagination.pageSize,
@@ -388,6 +393,14 @@ function RawMessages() {
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold">Raw Messages</h1>
         </div>
+
+        {/* A message the server could not read is named, not dropped: a list that quietly returns
+            nine of ten is the same lie as one that returns none. */}
+        {unreadableSentence && (
+          <div className="rounded-lg border border-destructive/50 p-3">
+            <p className="text-sm text-muted-foreground">{unreadableSentence}</p>
+          </div>
+        )}
 
         {/* Main Content Card */}
         <Card className="flex-1 flex flex-col overflow-hidden py-0 gap-0">

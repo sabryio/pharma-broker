@@ -412,7 +412,14 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/messages' }))
       .input(PageInput.merge(MessageFilter))
-      .output(Paginated(MessageRow)),
+      .output(
+        Paginated(MessageRow).extend({
+          // Messages the server could not read, by id. Empty is normal; a number here means the page
+          // has to say so, because a list that quietly returns nine of ten is the same lie as one
+          // that returns none.
+          unreadable: z.array(z.number().int()),
+        }),
+      ),
     failed: oc
       .meta(openapi({ method: 'GET', path: '/api/messages/failed' }))
       .output(z.array(z.string())),
