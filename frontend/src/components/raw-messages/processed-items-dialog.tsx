@@ -44,7 +44,7 @@ export function ProcessedItemsDialog({
         } else {
           setError(data.error || 'Failed to load items')
         }
-      } catch (err) {
+      } catch {
         setError('Failed to load items')
       } finally {
         setLoading(false)

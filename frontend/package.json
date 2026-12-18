@@ -7,9 +7,9 @@
     "build": "vite build && tsc",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "eslint",
+    "lint": "oxlint",
     "format": "prettier",
-    "check": "prettier --write . && eslint --fix",
+    "check": "prettier --write . && oxlint --fix",
     "typecheck": "bunx --bun tsc --noEmit"
   },
   "dependencies": {
@@ -77,7 +77,6 @@
   },
   "devDependencies": {
     "@tanstack/devtools-vite": "^0.3.11",
-    "@tanstack/eslint-config": "^0.3.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.2.0",
     "@types/node": "^22.10.2",
@@ -87,6 +86,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "fast-check": "^4.5.3",
     "jsdom": "^27.0.0",
+    "oxlint": "1.98.0",
     "prettier": "^3.5.3",
     "typescript": "^5.7.2",
     "vite": "^7.1.7",
