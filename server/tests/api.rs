@@ -647,3 +647,16 @@ async fn the_dashboard_series_covers_fourteen_days_in_the_zone_it_is_given(app: 
         assert_eq!(day["requests"].as_i64().unwrap(), 0);
     }
 }
+
+/// The health probe answers without a session and says whether the database is reachable.
+///
+/// Red if the route is removed or moved behind the session guard: a container healthcheck has no
+/// cookie, so it would read a 401 as "the server is broken" and never start nginx.
+#[laravel::test]
+async fn health_answers_without_a_session(app: Application) {
+    app.get("/health")
+        .await
+        .assert_ok()
+        .assert_json_path("status", "ok")
+        .assert_json_path("database", "ok");
+}

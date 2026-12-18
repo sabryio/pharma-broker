@@ -85,6 +85,15 @@ services:
       gemma4:
         endpoint_var: AI_BASE_URL
         model_var: AI_MODEL
+    # `/health` is the server's own answer, and it asks the database before saying ok - so a server
+    # that is up but cannot reach Postgres is unhealthy rather than ready. The image carries curl for
+    # this one call and nothing else.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
   worker:
@@ -117,7 +126,10 @@ services:
       # whatsclaw in a container", for the two ways to widen it and what each one exposes.
       - "127.0.0.1:8090:80"
     depends_on:
-      - server
+      server:
+        # Started is not ready: nginx in front of a server that cannot answer is the first thing a
+        # person sees, and it reads as a broken app rather than an unready one.
+        condition: service_healthy
     restart: unless-stopped
 
 models:
