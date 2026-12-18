@@ -344,10 +344,10 @@ flowchart TB
     WK --> MODEL
 ```
 
-الملف هو `docker-compose.rewrite.yaml`: `postgres`، ثم `migrate` مرة واحدة، ثم `server` و `worker` من نفس الصورة، ثم `web` كـ nginx والمنفذ المنشور الوحيد، على loopback (`127.0.0.1:8090`). اسمه `.rewrite` ما دام `docker-compose.yaml` الخاص بالشجرة الأصلية في المستودع.
+الملف هو `docker-compose.yaml`: `postgres`، ثم `migrate` مرة واحدة، ثم `server` و `worker` من نفس الصورة، ثم `web` كـ nginx والمنفذ المنشور الوحيد، على loopback (`127.0.0.1:8090`). اسمه `.rewrite` ما دام `docker-compose.yaml` الخاص بالشجرة الأصلية في المستودع.
 
 ```sh
-POSTGRES_PASSWORD='…' docker compose -f docker-compose.rewrite.yaml up -d --build
+POSTGRES_PASSWORD='…' docker compose up -d --build
 ```
 
 النموذج من Docker Model Runner على الجهاز: الـ compose يزرع عنوانه في `AI_BASE_URL` واسمه في `AI_MODEL`، ويضبط `--reasoning-budget 0`. المسار `/engines/v1` وليس `/v1`؛ المسار الخطأ يبدو تمامًا كنموذج متوقف. الكونتينرات تصل إلى الجهاز عبر `host.docker.internal`.
@@ -452,7 +452,7 @@ pharma-broker/
 │   ├── contract/src/             # عقد oRPC ومخططات zod
 │   └── docs/screenshots/         # صور هذا الملف
 ├── docs/rewrite/                 # كيف حلّت هذه الشجرة محل الأصلية
-├── docker-compose.rewrite.yaml   # postgres، migrate، server، worker، web
+├── docker-compose.yaml   # postgres، migrate، server، worker، web
 └── AGENTS.md                     # القواعد التي كُتب بها هذا الكود
 ```
 

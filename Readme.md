@@ -391,13 +391,13 @@ flowchart TB
     WK --> MODEL
 ```
 
-`docker-compose.rewrite.yaml` is the file: `postgres`, a one-shot `migrate`, then `server` and
+`docker-compose.yaml` is the file: `postgres`, a one-shot `migrate`, then `server` and
 `worker` from the same image, then `web` as nginx and the only published port, on loopback
 (`127.0.0.1:8090`). It is named `.rewrite` while the original tree's `docker-compose.yaml` is still in
 the repository.
 
 ```sh
-POSTGRES_PASSWORD='…' docker compose -f docker-compose.rewrite.yaml up -d --build
+POSTGRES_PASSWORD='…' docker compose up -d --build
 ```
 
 The model comes from Docker Model Runner on the host: the compose injects its endpoint into
@@ -512,7 +512,7 @@ pharma-broker/
 │   ├── contract/src/             # the oRPC contract and its zod schemas
 │   └── docs/screenshots/         # the captures in this README
 ├── docs/rewrite/                 # how this tree replaced the original one
-├── docker-compose.rewrite.yaml   # postgres, migrate, server, worker, web
+├── docker-compose.yaml   # postgres, migrate, server, worker, web
 └── AGENTS.md                     # the rules this code is written to
 ```
 

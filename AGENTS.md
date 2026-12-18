@@ -101,7 +101,7 @@ line; and every case shares one database, so run it on a database nobody else is
 
 ## Containers
 
-The rewrite ships as five services from two images: `docker-compose.rewrite.yaml` at the repo root.
+The rewrite ships as five services from two images: `docker-compose.yaml` at the repo root.
 It is named `.rewrite` on purpose while the original tree's `docker-compose.yaml` is still in the
 repository; when the original goes, this becomes `docker-compose.yaml`.
 
@@ -128,8 +128,8 @@ five reach the containers through the compose file; nothing is read from `server
 container.
 
 ```sh
-docker compose -f docker-compose.rewrite.yaml up --build -d
-docker compose -f docker-compose.rewrite.yaml logs -f server worker
+docker compose up --build -d
+docker compose logs -f server worker
 
 # the first real smoke test, described under "The first smoke test" below.
 ```

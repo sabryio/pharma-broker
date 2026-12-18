@@ -1,8 +1,8 @@
-# pharma-broker (the rewrite) in containers.
+# pharma-broker in containers.
 #
-# This file is the rewrite's own compose and does not touch the original tree's docker-compose.yaml,
-# which is still in the repository while both live side by side. When the rewrite replaces the
-# original, this becomes docker-compose.yaml and the other one goes with the tree it belongs to.
+# This is the only compose in the repository. The original stack's compose - the core on 8082 and the
+# Go bridge on 50051 - was deleted with that tree in `efa50aa`, so `docker compose up` here means this
+# stack and nothing else.
 #
 # What runs, and why:
 #
