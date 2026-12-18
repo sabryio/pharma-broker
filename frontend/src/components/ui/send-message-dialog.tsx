@@ -2,7 +2,7 @@
 // Reusable dialog for composing and sending WhatsApp messages
 
 import { useForm } from '@tanstack/react-form'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -46,8 +46,22 @@ const quickTemplates = [
   },
 ]
 
-export function SendMessageDialog({
-  open,
+export function SendMessageDialog(props: SendMessageDialogProps) {
+  // The body is keyed on the recipient and the draft it was opened with. A different recipient
+  // therefore starts from a fresh form, which is the first thing painted, instead of the previous
+  // draft being corrected a frame later by an effect - the shape of "the dialog opened on the last
+  // pharmacy's text" that an effect reset only hides.
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <SendMessageDialogBody
+        key={`${props.recipientJid}|${props.initialMessage}`}
+        {...props}
+      />
+    </Dialog>
+  )
+}
+
+function SendMessageDialogBody({
   onOpenChange,
   recipientJid,
   recipientName,
@@ -76,14 +90,6 @@ export function SendMessageDialog({
       }
     },
   })
-
-  // Reset state when dialog opens/closes, and when the recipient changes under an open dialog.
-  useEffect(() => {
-    if (open) {
-      form.reset({ to: recipientJid, text: initialMessage })
-      setSendError(null)
-    }
-  }, [open, initialMessage, recipientJid])
 
   const displayName = recipientName || 'Contact'
   const displayJid = recipientJid?.split('@')[0] || recipientJid
@@ -138,8 +144,7 @@ export function SendMessageDialog({
   const styles = accentStyles[accentColor]
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <DialogContent
         className={cn('sm:max-w-md overflow-hidden', styles.border)}
       >
         {/* Gradient header */}
@@ -275,7 +280,6 @@ export function SendMessageDialog({
             )}
           </form.Subscribe>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </DialogContent>
   )
 }
