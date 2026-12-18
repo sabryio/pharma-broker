@@ -16,6 +16,10 @@
 - The bar is `cargo test` across all targets, never `--lib`, and the whole `vitest run`, never one
   file: a slice is not green until the entire suite is. `--lib` once hid an integration test
   asserting a retired table and a route the rewrite had dropped.
+- TypeScript is typechecked in **both** trees, not one: `tsc -b --noEmit` in `frontend/` and
+  `npm run types:check` in `server/`. They have separate tsconfigs, so one command says nothing about
+  the other, and `server/vite.config.ts` is the file only the second one reads. The server step is
+  named `types:check (server)` so a red points at the file rather than at "the web step".
 - Every test must be able to fail. Say for each new test what would make it red; if you cannot name
   that, the test is decoration and does not go in.
 - No rule in two places: if the same logic exists in the domain and in SQL, or in a handler and in
