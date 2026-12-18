@@ -71,8 +71,43 @@ pub async fn store(request: Request) -> laravel::Result<laravel::http::Response>
 
     match delivery.kind.as_str() {
         "message.received" => receive(&delivery, &body).await,
-        "message.status" | "status.received" => {
-            // Receipts and posted statuses are not stored yet; answering 2xx keeps them delivered.
+        "message.status" => {
+            // A receipt says where an outbound message stands. It is keyed by WhatsApp's id and it
+            // only ever moves the state forward; see `actions::receipts` for the ladder and why a
+            // late "delivered" must not overwrite a "read".
+            let message = delivery.data.get("message");
+
+            let provider_id = message
+                .and_then(|value| value.get("provider_message_id"))
+                .and_then(|value| value.as_str());
+            let state = message
+                .and_then(|value| value.get("state"))
+                .and_then(|value| value.as_str());
+
+            let (Some(provider_id), Some(state)) = (provider_id, state) else {
+                // A receipt without the two fields this server needs is not retryable: the same
+                // bytes would arrive again. It is answered 2xx and recorded as unreadable.
+                tracing::warn!("whatsclaw message.status without a provider id or a state");
+
+                return Ok(accepted(json!({ "status": "ignored", "delivery": delivery.id })));
+            };
+
+            let outcome = crate::actions::receipts::record(provider_id, state).await?;
+
+            tracing::info!(
+                provider_message_id = provider_id,
+                state = state,
+                outcome = ?outcome,
+                "whatsclaw receipt"
+            );
+
+            Ok(accepted(
+                json!({ "status": "receipt", "outcome": format!("{outcome:?}"), "delivery": delivery.id }),
+            ))
+        }
+        "status.received" => {
+            // A status someone posted, not a receipt for ours. whatsclaw never stores it either
+            // (contract §5), so there is nothing to write; answering 2xx keeps it delivered.
             Ok(accepted(json!({ "status": "ignored", "delivery": delivery.id })))
         }
         "session.connected" => {

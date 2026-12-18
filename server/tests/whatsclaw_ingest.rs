@@ -2098,3 +2098,70 @@ async fn the_audit_feed_shows_the_events_it_can_read_and_names_the_one_it_cannot
         .assert_json_path("unreadable.0", broken)
         .assert_json_path("total", 2);
 }
+
+/// A receipt moves the outbound row forward and a late one does not move it back.
+///
+/// Red if `message.status` goes back to being answered and dropped: the row would stay on `sent`
+/// forever, which is what the messages screen showed before this branch existed.
+#[laravel::test]
+async fn a_receipt_moves_the_outbound_row_forward_and_never_back(app: Application) {
+    use laravel::db::AssertSqlSafe;
+
+    laravel::db::transaction(async |tx| {
+        tx.query(AssertSqlSafe(
+            "insert into messages (external_id, provider_message_id, direction, peer, chat, kind, \
+             state, created_at, updated_at) values ('wa-out-1', 'wamid.out.1', 'outbound', \
+             '201000000000', 'direct', 'text', 'sent', 1, 1)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    for state in ["read", "delivered"] {
+        let body = json!({
+            "id": format!("status-{state}"),
+            "type": "message.status",
+            "created_at": "2026-12-17T11:29:00Z",
+            "session_id": "sess_1",
+            "data": { "message": {
+                "id": "wa-out-1",
+                "provider_message_id": "wamid.out.1",
+                "direction": "outbound",
+                "state": state
+            } }
+        })
+        .to_string();
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_ok();
+    }
+
+    let state: Option<String> = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select state from messages where provider_message_id = 'wamid.out.1'".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first().map(|row| row.try_get::<String>("state")).transpose()
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(
+        state.as_deref(),
+        Some("read"),
+        "a late delivered must not overwrite read"
+    );
+}
