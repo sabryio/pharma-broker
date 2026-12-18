@@ -23,7 +23,8 @@ export const Route = createFileRoute('/')({
  */
 function Dashboard() {
   const { data: stats, isLoading, error } = useStats()
-  const { data: decisions } = useAuditEvents()
+  const { data: feed } = useAuditEvents()
+  const decisions = feed?.events
 
   const reviewed = (stats?.matches_confirmed ?? 0) + (stats?.matches_rejected ?? 0)
   const matchRate = reviewed === 0 ? null : Math.round(((stats?.matches_confirmed ?? 0) / reviewed) * 100)

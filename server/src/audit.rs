@@ -60,12 +60,20 @@ pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
          order by a.id desc limit {RECENT}"
     );
 
-    let events = laravel::db::transaction(async |tx| {
+    let (events, unreadable, covered) = laravel::db::transaction(async |tx| {
         let rows = tx.query(laravel::db::AssertSqlSafe(sql.clone())).select().await?;
+        let covered = rows.len();
+        let mut events = Vec::with_capacity(covered);
+        let mut unreadable = Vec::new();
 
-        rows.iter()
-            .map(|row| {
-                Ok(serde_json::json!({
+        // Row by row: one value the reader refuses used to fail the whole feed, and supervision then
+        // saw an error where the record of what was decided belongs. The id is read first, so a row
+        // this version cannot read is named instead of dropped.
+        for row in rows.iter() {
+            let id = row.try_get::<i64>("id").unwrap_or(-1);
+
+            let decoded = (|| {
+                Ok::<serde_json::Value, laravel::Error>(serde_json::json!({
                     "id": row.try_get::<i64>("id")?,
                     "actor_id": row.try_get::<Option<i64>>("actor_id")?,
                     "actor_name": row.try_get::<Option<String>>("actor_name")?,
@@ -75,10 +83,23 @@ pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
                     "detail": row.try_get::<Option<String>>("detail")?,
                     "created_at": row.try_get::<laravel::time::Timestamp>("created_at")?,
                 }))
-            })
-            .collect::<laravel::Result<Vec<_>>>()
+            })();
+
+            match decoded {
+                Ok(event) => events.push(event),
+                Err(_) => unreadable.push(id),
+            }
+        }
+
+        Ok((events, unreadable, covered))
     })
     .await?;
 
-    Ok(Json(serde_json::json!({ "data": events, "total": events.len() })))
+    Ok(Json(serde_json::json!({
+        "data": events,
+        // Events this feed could not read, by id. Empty is the normal answer.
+        "unreadable": unreadable,
+        // How many rows the feed covers, not how many decoded: a row that failed is still an event.
+        "total": covered,
+    })))
 }

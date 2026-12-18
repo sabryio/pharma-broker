@@ -1937,3 +1937,164 @@ async fn the_message_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot
         .assert_json_path("unreadable.0", broken)
         .assert_json_path("total", 3);
 }
+
+/// The medications list shows the rows it can read and names the one it cannot.
+///
+/// Red if the list goes back to `paginate`, which decodes the page as a set: one value the reader
+/// refuses fails the request and the curator sees an empty screen where the shop's medications belong.
+#[laravel::test]
+async fn the_medications_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for name in ["اوجمنتين", "لوسك"] {
+            tx.query(AssertSqlSafe(
+                "insert into master_medications (name, created_at, updated_at) \
+                 values (?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(name.to_owned())
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "update master_medications set created_at = 'not-a-time' \
+             where id = (select max(id) from master_medications)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from master_medications".to_owned()))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/medications")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 2);
+}
+
+/// The groups list shows the conversations it can read and names the one it cannot.
+///
+/// Red if the list goes back to `paginate`: one unreadable conversation fails the page, and the shop
+/// is told it has none.
+#[laravel::test]
+async fn the_groups_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for (jid, name) in [
+            ("120363000000000001@g.us", "صيدليات الجيزة"),
+            ("120363000000000002@g.us", "تداول الأدوية"),
+        ] {
+            tx.query(AssertSqlSafe(
+                "insert into chats (jid, kind, name, created_at, updated_at) \
+                 values (?, 'group', ?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(jid.to_owned())
+            .bind(name.to_owned())
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "update chats set created_at = 'not-a-time' where id = (select max(id) from chats)".to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from chats".to_owned()))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/groups")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 2);
+}
+
+/// The audit feed shows the decisions it can read and names the one it cannot.
+///
+/// Red if the feed goes back to collecting the rows with `?` inside the map: one value the reader
+/// refuses fails the whole feed, and supervision sees an error where the record belongs.
+#[laravel::test]
+async fn the_audit_feed_shows_the_events_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for action in ["match.confirmed", "match.rejected"] {
+            tx.query(AssertSqlSafe(
+                "insert into audit_events (actor_id, action, subject_type, subject_id, detail, created_at, updated_at) \
+                 values (null, ?, 'match', 1, null, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(action.to_owned())
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "update audit_events set created_at = 'not-a-time' \
+             where id = (select max(id) from audit_events)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from audit_events".to_owned()))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/audit-events")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 2);
+}

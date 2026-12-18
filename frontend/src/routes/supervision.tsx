@@ -21,7 +21,8 @@ export const Route = createFileRoute('/supervision')({
  */
 function Supervision() {
   const { data: stats, isLoading: counting, error: statsError } = useStats()
-  const { data: decisions, isLoading: reading, error: feedError } = useAuditEvents()
+  const { data: feed, isLoading: reading, error: feedError } = useAuditEvents()
+  const decisions = feed?.events
 
   const reviewed = (stats?.matches_confirmed ?? 0) + (stats?.matches_rejected ?? 0)
   const rate = reviewed === 0 ? null : Math.round(((stats?.matches_confirmed ?? 0) / reviewed) * 100)

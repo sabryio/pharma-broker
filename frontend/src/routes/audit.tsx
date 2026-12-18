@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useAuditEvents } from '@/hooks/use-audit-events'
+import { rowsSentence } from '@/lib/unreadable'
 import { describeAction, describeSubject } from '@/lib/audit'
 import { formatDateTime } from '@/lib/format'
 
@@ -14,7 +15,11 @@ export const Route = createFileRoute('/audit')({
  * so an empty list means nothing has been recorded yet rather than nothing having happened.
  */
 function Audit() {
-  const { data: events, isLoading, error } = useAuditEvents()
+  const { data: page, isLoading, error } = useAuditEvents()
+  const events = page?.events
+
+  // An event the server could not read is named, not dropped from the record.
+  const unreadableSentence = rowsSentence(page?.unreadable ?? [], 'event', 'events')
 
   return (
     <DashboardLayout>
@@ -26,6 +31,13 @@ function Audit() {
             {events && events.length > 0 && <span className="ml-2 text-teal">({events.length})</span>}
           </p>
         </div>
+
+        {/* An event the server could not read is named, not dropped from the record. */}
+        {unreadableSentence && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">{unreadableSentence}</p>
+          </div>
+        )}
 
         {isLoading && (
           <div className="flex items-center gap-2 text-muted-foreground">

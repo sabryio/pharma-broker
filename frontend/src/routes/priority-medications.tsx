@@ -15,7 +15,7 @@ import type { PriorityMedication } from '@/api/priority-medications'
 import { PriorityMedicationInput as prioritySchema } from '@contract/contract'
 import { firstIssue } from '@/lib/form'
 import { formatDate } from '@/lib/format'
-import { prioritySentence } from '@/lib/unreadable'
+import { prioritySentence, rowsSentence } from '@/lib/unreadable'
 
 export const Route = createFileRoute('/priority-medications')({
   component: PriorityMedications,
@@ -33,14 +33,20 @@ function medicationLabel(priority: PriorityMedication): string {
 function PriorityMedications() {
   const { data: page, isLoading, error } = usePriorityMedications()
   const priorities = page?.priorities
+  const { data: masterPage } = useMasters()
+  const masters = masterPage?.masters
 
   // What the server could not read, in one sentence that names the kind and the ids: a priority it
   // could not read is not shown, and a priority whose medication it could not read is shown with the
   // medication's id, so the two are different problems for the reader.
-  const unreadableSentence = page
-    ? prioritySentence(page.unreadable, page.medicationsUnreadable)
-    : null
-  const { data: masters } = useMasters()
+  const unreadableSentence = [
+    page ? prioritySentence(page.unreadable, page.medicationsUnreadable) : null,
+    // The select is filled from the medication list, so a medication the server could not read is an
+    // option this screen cannot offer - said rather than silently missing.
+    rowsSentence(masterPage?.unreadable ?? [], 'medication', 'medications'),
+  ]
+    .filter(Boolean)
+    .join(' ')
   const add = useAddPriorityMedication()
   const remove = useRemovePriorityMedication()
 

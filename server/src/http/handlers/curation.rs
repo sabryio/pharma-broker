@@ -1,17 +1,24 @@
 use laravel::model::create;
-use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::http::paged::{Page, page};
 use crate::http::pages::{PageQuery, page_size};
 use crate::models::{MasterMedication, MedicationAlias};
 
 /// The master medications, newest first.
-pub async fn masters(Query(query): Query<PageQuery>) -> laravel::Result<Json<Paginator<MasterMedication>>> {
-    let masters = MasterMedication::query()
-        .order_by(MasterMedication::id.desc())
-        .paginate(page_size(query.per_page))
-        .await?;
+///
+/// Read row by row: decoding the page as a set made one value the reader refuses cost the whole list,
+/// and the curator then saw an empty screen where the shop's medications belong.
+pub async fn masters(Query(query): Query<PageQuery>) -> laravel::Result<Json<Page<MasterMedication>>> {
+    let masters = page::<MasterMedication>(
+        "master_medications",
+        None,
+        Vec::new(),
+        page_size(query.per_page) as i64,
+        laravel::pagination::current_page().max(1) as i64,
+    )
+    .await?;
 
     Ok(Json(masters))
 }
@@ -20,12 +27,15 @@ pub async fn masters(Query(query): Query<PageQuery>) -> laravel::Result<Json<Pag
 pub async fn aliases(
     Query(query): Query<PageQuery>,
     master: MasterMedication,
-) -> laravel::Result<Json<Paginator<MedicationAlias>>> {
-    let aliases = MedicationAlias::query()
-        .filter(MedicationAlias::master_medication_id.eq(master.id))
-        .order_by(MedicationAlias::id.desc())
-        .paginate(page_size(query.per_page))
-        .await?;
+) -> laravel::Result<Json<Page<MedicationAlias>>> {
+    let aliases = page::<MedicationAlias>(
+        "medication_aliases",
+        Some("master_medication_id = ?"),
+        vec![master.id.to_string()],
+        page_size(query.per_page) as i64,
+        laravel::pagination::current_page().max(1) as i64,
+    )
+    .await?;
 
     Ok(Json(aliases))
 }

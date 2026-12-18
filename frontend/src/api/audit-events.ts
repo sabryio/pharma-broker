@@ -7,5 +7,6 @@ import { contract } from './contract'
 export async function getAuditEvents() {
   const answer = await contract().auditEvents.list({})
 
-  return answer.data
+  // The ids the server could not read, so the page can name them rather than show a short feed.
+  return { events: answer.data, unreadable: answer.unreadable }
 }

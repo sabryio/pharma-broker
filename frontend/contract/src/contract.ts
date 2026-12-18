@@ -322,7 +322,7 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/medications' }))
       .input(PageInput)
-      .output(Paginated(MasterMedication)),
+      .output(Paginated(MasterMedication).extend({ unreadable: z.array(z.number().int()) })),
     create: oc
       .meta(openapi({ method: 'POST', path: '/api/medications' }))
       .input(MasterMedicationInput)
@@ -330,7 +330,7 @@ export const contract = {
     aliases: oc
       .meta(openapi({ method: 'GET', path: '/api/medications/{master_medication}/aliases' }))
       .input(PageInput.merge(z.object({ master_medication: z.coerce.number().int().positive() })))
-      .output(Paginated(MedicationAlias)),
+      .output(Paginated(MedicationAlias).extend({ unreadable: z.array(z.number().int()) })),
     rename: oc
       .meta(openapi({ method: 'PATCH', path: '/api/medications/{master_medication}' }))
       .input(MasterMedicationInput.extend({ master_medication: z.coerce.number().int().positive() }))
@@ -373,13 +373,13 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/participants' }))
       .input(PageInput)
-      .output(Paginated(Participant)),
+      .output(Paginated(Participant).extend({ unreadable: z.array(z.number().int()) })),
   },
   groups: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/groups' }))
       .input(PageInput)
-      .output(Paginated(Chat)),
+      .output(Paginated(Chat).extend({ unreadable: z.array(z.number().int()) })),
   },
   matches: {
     list: oc
@@ -478,7 +478,14 @@ export const contract = {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/audit-events' }))
       .input(z.object({}))
-      .output(z.object({ data: z.array(AuditEvent), total: z.number().int() })),
+      .output(
+        z.object({
+          data: z.array(AuditEvent),
+          total: z.number().int(),
+          // Events the feed could not read, by id. Empty is the normal answer.
+          unreadable: z.array(z.number().int()),
+        }),
+      ),
   },
   requests: {
     list: oc

@@ -10,6 +10,8 @@ import {
   type MatchRow,
 } from '@contract/contract'
 import { toast } from 'sonner'
+
+import { rowsSentence } from '@/lib/unreadable'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { Button } from '@/components/ui/button'
 import { useAddAlias, useAliases, useCreateMaster, useMasters, useRenameMaster } from '@/hooks/use-curation'
@@ -152,7 +154,12 @@ function MatchReview({ match }: { match: MatchRow }) {
 
 /** Exported so the curation forms can be driven through the DOM in a case of their own. */
 export function CurationPanel() {
-  const { data: masters, isLoading, error } = useMasters()
+  const { data: masterPage, isLoading, error } = useMasters()
+  const masters = masterPage?.masters
+
+  // A medication the server could not read is named, not dropped: a list that quietly returns nine of
+  // ten is the same lie as one that returns none.
+  const mastersUnreadable = rowsSentence(masterPage?.unreadable ?? [], 'medication', 'medications')
   const createMaster = useCreateMaster()
 
   const form = useForm({
@@ -235,6 +242,14 @@ export function CurationPanel() {
         </div>
         </form>
 
+        {/* A medication the server could not read is named, not dropped: a list that quietly returns
+            nine of ten is the same lie as one that returns none. */}
+        {mastersUnreadable && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">{mastersUnreadable}</p>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex h-32 items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-teal" />
@@ -264,7 +279,9 @@ export function CurationPanel() {
 }
 
 function MasterRow({ id, name, form }: { id: number; name: string; form: string | null }) {
-  const { data: aliases, isLoading } = useAliases(id)
+  const { data: aliasPage, isLoading } = useAliases(id)
+  const aliases = aliasPage?.aliases
+  const aliasesUnreadable = rowsSentence(aliasPage?.unreadable ?? [], 'spelling', 'spellings')
   const addAlias = useAddAlias()
   const rename = useRenameMaster()
   const [editing, setEditing] = useState(false)
@@ -361,6 +378,9 @@ function MasterRow({ id, name, form }: { id: number; name: string; form: string 
             <Pencil className="h-4 w-4" />
           </Button>
         </div>
+      )}
+      {aliasesUnreadable && (
+        <p className="w-full text-xs text-muted-foreground">{aliasesUnreadable}</p>
       )}
       <div className="flex flex-1 flex-wrap items-center gap-2">
         {isLoading ? (

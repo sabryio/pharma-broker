@@ -4,10 +4,17 @@ import { contract } from './contract'
 
 export type { MasterMedication, MedicationAlias }
 
-export async function getMasters(page = 1, perPage = 100): Promise<MasterMedication[]> {
+/** One page of the medications the shop named, and what the server could not read of it. */
+export interface MastersPage {
+  masters: MasterMedication[]
+  /** Medication ids the server could not read. Empty is the normal answer. */
+  unreadable: number[]
+}
+
+export async function getMasters(page = 1, perPage = 100): Promise<MastersPage> {
   const result = await contract().medications.list({ page, per_page: perPage })
 
-  return result.data
+  return { masters: result.data, unreadable: result.unreadable }
 }
 
 export async function createMaster(name: string, form?: string): Promise<MasterMedication> {
@@ -17,14 +24,20 @@ export async function createMaster(name: string, form?: string): Promise<MasterM
 }
 
 /** The spellings attached to one medication, which is what a curator adds to and reads. */
-export async function getAliases(masterMedicationId: number): Promise<MedicationAlias[]> {
+/** The spellings of one medication, and the ids the server could not read. */
+export interface AliasesPage {
+  aliases: MedicationAlias[]
+  unreadable: number[]
+}
+
+export async function getAliases(masterMedicationId: number): Promise<AliasesPage> {
   const result = await contract().medications.aliases({
     master_medication: masterMedicationId,
     page: 1,
     per_page: 100,
   })
 
-  return result.data
+  return { aliases: result.data, unreadable: result.unreadable }
 }
 
 export async function addAlias(alias: string, masterMedicationId: number): Promise<MedicationAlias> {

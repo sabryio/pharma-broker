@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { AlertCircle, Loader2, MessageCircle, Users } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useGroups } from '@/hooks/use-groups'
+import { rowsSentence } from '@/lib/unreadable'
 import { formatDateTime } from '@/lib/format'
 import { groupKindLabel } from '@/lib/status'
 
@@ -12,6 +13,9 @@ export const Route = createFileRoute('/groups')({
 function Groups() {
   const { data, isLoading, error } = useGroups()
   const groups = data?.groups ?? []
+
+  // A conversation the server could not read is named, not dropped.
+  const unreadableSentence = rowsSentence(data?.unreadable ?? [], 'group', 'groups')
 
   return (
     <DashboardLayout>
@@ -25,6 +29,13 @@ function Groups() {
             )}
           </p>
         </div>
+
+        {/* A conversation the server could not read is named, not dropped. */}
+        {unreadableSentence && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">{unreadableSentence}</p>
+          </div>
+        )}
 
         <div className="glass-card overflow-hidden rounded-xl">
           {isLoading ? (

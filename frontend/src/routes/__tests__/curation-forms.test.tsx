@@ -8,11 +8,14 @@ const createMaster = vi.fn(async () => ({ id: 3, name: 'جديد' }))
 
 vi.mock('@/hooks/use-curation', () => ({
   useMasters: () => ({
-    data: [{ id: 2, name: 'لوسك', form: 'كبسول', created_at: '', updated_at: '' }],
+    data: {
+      masters: [{ id: 2, name: 'لوسك', form: 'كبسول', created_at: '', updated_at: '' }],
+      unreadable: [],
+    },
     isLoading: false,
     error: null,
   }),
-  useAliases: () => ({ data: [], isLoading: false }),
+  useAliases: () => ({ data: { aliases: [], unreadable: [] }, isLoading: false }),
   useCreateMaster: () => ({ mutateAsync: createMaster, isPending: false }),
   useRenameMaster: () => ({ mutateAsync: renameMaster, isPending: false }),
   useAddAlias: () => ({ mutateAsync: addAlias, isPending: false }),
