@@ -19,6 +19,28 @@ pub async fn demo() -> laravel::Result<()> {
 
         tx.query(AssertSqlSafe("insert into chats (id, jid, kind, name, created_at, updated_at) values (1, '201000000001-1600000000@g.us', 'group', 'تداول الأدوية - الجيزة', current_timestamp, current_timestamp) on conflict do nothing".to_owned())).statement().await?;
 
+        // One participant row per pharmacy that posts, because a reply needs an address: the raw list
+        // answers "can this be replied to" from the message's sender JID, and a seed whose messages
+        // carry only a number made every dev row refuse with "not a WhatsApp address" before the
+        // session check was ever reached. That is not a shop's data, it is a shape the gateway never
+        // sends, and it made the reply path impossible to exercise without inventing a fixture.
+        for (id, number, name) in [
+            (2, "201000000002", "صيدلية الشفاء"),
+            (3, "201000000003", "صيدلية الرحمة"),
+            (4, "201000000004", "صيدلية الأمل"),
+            (5, "201000000005", "صيدلية النيل"),
+            (6, "201000000006", "صيدلية الفجر"),
+            (7, "201000000007", "صيدلية السلام"),
+        ] {
+            tx.query(AssertSqlSafe(format!(
+                "insert into participants (id, jid, number, name, created_at, updated_at) values \
+                 ({id}, '{number}@s.whatsapp.net', '{number}', '{name}', current_timestamp, \
+                 current_timestamp) on conflict do nothing"
+            )))
+            .statement()
+            .await?;
+        }
+
         // Two medications and the spelling one of them arrives as.
         tx.query(AssertSqlSafe("insert into master_medications (id, name, form, created_at, updated_at) values (1, 'اوجمنتين', 'اقراص', current_timestamp, current_timestamp) on conflict do nothing".to_owned())).statement().await?;
         tx.query(AssertSqlSafe("insert into master_medications (id, name, form, created_at, updated_at) values (2, 'لوسك', 'كبسول', current_timestamp, current_timestamp) on conflict do nothing".to_owned())).statement().await?;
@@ -44,6 +66,27 @@ pub async fn demo() -> laravel::Result<()> {
         for sql in posts {
             tx.query(AssertSqlSafe(sql.to_owned())).statement().await?;
         }
+
+        // The posts above are written the way a shop reads them; this pass gives them the shape the
+        // gateway sends, which is the shape the app's own webhook writes: a group chat whose peer is
+        // the group's JID, and each post carrying its sender's own JID and the participant row for
+        // that number. Without it the sender is a display name in a column that is meant to hold an
+        // address, and no dev post can be replied to.
+        tx.query(AssertSqlSafe(
+            "update messages set sender_jid = sender_number || '@s.whatsapp.net', \
+             peer = '120363000000000000@g.us', chat = 'group' where external_id like 'demo-m%'"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        tx.query(AssertSqlSafe(
+            "update messages set participant_id = (select p.id from participants p where \
+             p.number = messages.sender_number) where external_id like 'demo-m%'"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
 
         // The readings behind the posts, so the list does not call them unread.
         let readings = [

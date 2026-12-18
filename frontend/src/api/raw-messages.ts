@@ -27,8 +27,14 @@ function toRawMessage(row: Message | MessageRow): RawMessage {
     replyToSender: null,
     createdAt: row.created_at,
     participantId: NIL_UUID,
-    participantName: row.sender_number ?? row.sender ?? null,
-    participantJid: row.sender_jid ?? row.sender ?? null,
+    // The name a person reads comes first; the number is what is left when the sender is unknown.
+    // This used to be the other way round, so a group post from a pharmacy with a known name showed
+    // its phone number twice and the name nowhere.
+    participantName: row.sender ?? row.sender_number ?? null,
+    // A JID or nothing: falling back to `sender` put a display name in an address field, which the
+    // reply gate then refused as "not a WhatsApp address". A bare number is a WhatsApp address, so it
+    // is completed rather than dropped.
+    participantJid: row.sender_jid ?? (row.sender_number ? `${row.sender_number}@s.whatsapp.net` : null),
     groupId: NIL_UUID,
     groupName: row.group_name ?? null,
     groupJid: row.chat ?? null,
