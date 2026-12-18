@@ -158,9 +158,10 @@ One line per decision, newest first. Confirming or rejecting a match writes the 
 Whether posts are being read and whether a model is doing it. "No model configured" is the honest
 answer on a box with no `AI_BASE_URL`: messages still arrive and are stored, and nothing new is read.
 
-Two screens are left out because they do not load against this tree: **AI Parsing** and **Debug
-recordings** still call the retired core at `localhost:8082` instead of `/api`, so both sit on a
-spinner. They are not shown here rather than shown as if they worked.
+Two screens that used to be listed here - **AI Parsing** and **Debug recordings** - are gone from the
+tree, with the core and the Go bridge they talked to (`efa50aa`). Nothing they showed has a
+replacement: the approval checkpoint is Matches, and the pipeline trace the debug screen drew has no
+writer and no table, so building it is a thing to do rather than a screen to point somewhere else.
 
 ---
 

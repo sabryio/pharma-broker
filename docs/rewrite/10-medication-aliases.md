@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # Medication aliases: what the unique spelling buys, and what it costs
 
 ## The rule

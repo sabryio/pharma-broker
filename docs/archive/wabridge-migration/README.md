@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # Why the Go bridge went, kept from the branch that wrote it
 
 These five documents came from the branch `feature/wabridge-http-migration`, which held a single

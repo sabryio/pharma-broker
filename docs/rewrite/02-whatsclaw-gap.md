@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # Gap list: a whatsclaw-backed ingest
 
 ## What is known about whatsclaw (from this Instinct's own record of building it)

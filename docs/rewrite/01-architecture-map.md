@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # PharmaBroker: what the system is today
 
 Read from the repo at `faae73c` (public `sabryio/pharma-broker`), 679 tracked files.

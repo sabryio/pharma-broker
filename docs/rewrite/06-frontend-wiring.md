@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # Frontend wiring: the running list
 
 Every module in `frontend/src/api` gets a procedure, a server handler, and its page reading through

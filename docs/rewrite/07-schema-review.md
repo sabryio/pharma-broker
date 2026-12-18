@@ -1,3 +1,7 @@
+> **This describes a system that no longer exists in this tree.** `core/`, `bridge/` and the compose
+> that ran them were deleted in `efa50aa`. The document is kept as the record of the design it was
+> written for, not as a description of what runs now.
+
 # Schema review: a verdict per column
 
 Against Sabry's rule: normalise to 3NF, no column that nothing reads, production-safe migrations,
