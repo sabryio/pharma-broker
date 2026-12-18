@@ -1261,7 +1261,7 @@ async fn the_copy_points_backwards_at_the_post_that_owns_it(app: Application) {
 }
 
 #[laravel::test]
-async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
+async fn a_pairing_whose_offer_cannot_be_read_is_shown_and_the_offer_is_named(app: Application) {
     let _model = model_reads(&[
         (
             "متوفر",
@@ -1335,11 +1335,15 @@ async fn one_unreadable_row_does_not_blank_the_matches_list(app: Application) {
     .await
     .unwrap_or(0);
 
+    // The pairing is still shown - the offer is what could not be read - and the id is named under
+    // the side it belongs to, so the page can say which side is missing instead of "the offer is gone".
     let answer = app.get("/api/matches").acting_as(&user).await;
     answer
         .assert_ok()
         .assert_json_count_at("data", 1)
-        .assert_json_path("unreadable.0", offer_id);
+        .assert_json_path("data.0.offer", serde_json::Value::Null)
+        .assert_json_path("sides_unreadable.offers.0", offer_id)
+        .assert_json_count_at("unreadable", 0);
 }
 
 #[laravel::test]
@@ -1642,4 +1646,226 @@ async fn drain_owner() {
     for id in message_ids().await {
         let _ = (app::jobs::ParseMessage { message_id: id }).dispatch().await;
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lists that meet a row this version cannot read.
+//
+// Each case corrupts one row by hand - a value the decoder refuses, of the kind an older version or
+// a bad import leaves behind - and asserts both halves: the rows that decode are still shown, and the
+// one that did not is named. Every one of them is red if the route goes back to decoding its result
+// set in one go.
+// ---------------------------------------------------------------------------------------------
+
+/// One pairing this version cannot read costs that pairing, not the list.
+///
+/// Red if the matches list decodes the pairings as a set: the request fails and the reviewer sees one
+/// sentence where the pairing that did decode belongs.
+#[laravel::test]
+async fn one_unreadable_pairing_does_not_blank_the_matches_list(app: Application) {
+    let _model = model_reads(&[
+        (
+            "متوفر",
+            json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+        ),
+        (
+            "محتاج",
+            json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+        ),
+    ]);
+    let user = signed_in().await;
+
+    for (id, text) in [
+        ("wamid-80", "متوفر اوجمنتين 20 علبه سعر 95"),
+        ("wamid-81", "محتاج اوجمنتين 5 علب حتى 100"),
+        ("wamid-82", "محتاج اوجمنتين 3 علب حتى 90"),
+    ] {
+        let body = delivery(id, text);
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+    }
+
+    wait_for_count("offers", 1).await;
+    wait_for_count("requests", 2).await;
+
+    // Two pairings against the one offer, written directly: this case is about the list reading a
+    // pairing it cannot decode, not about what the matcher pairs.
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into matches (offer_id, request_id, reason, status, created_at, updated_at) \
+             select (select min(id) from offers), id, 'نفس الدوا', 'pending', \
+             '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z' from requests order by id"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        // A status the enum does not know: the pairing cannot be read, and the other one still can.
+        tx.query(AssertSqlSafe(
+            "update matches set status = 'ghost' where id = (select max(id) from matches)".to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from matches".to_owned()))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/matches")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_count_at("sides_unreadable.offers", 0)
+        // The count is the table's, not the rows that decoded: the pairing is still in the shop's data.
+        .assert_json_path("total", 2);
+}
+
+/// The priorities list shows the rows it can read and names the one it cannot.
+///
+/// Red if the list goes back to `get()` on the whole table: a value the decoder refuses fails the
+/// request and the shop sees one sentence where every prioritised medication belongs.
+#[laravel::test]
+async fn the_priority_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        // Two medications the shop prioritises, written directly: this case is about the list reading
+        // a row it cannot decode, not about the form that adds one.
+        for name in ["اوجمنتين", "لوسك"] {
+            tx.query(AssertSqlSafe(
+                "insert into master_medications (name, created_at, updated_at) \
+                 values (?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(name.to_owned())
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "insert into priority_medications (master_medication_id, active_from, created_at, updated_at) \
+             select id, null, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z' from master_medications order by id"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        // A time column holding something that is not a time, which no screen and no form would write
+        // but an older version or a hand import can.
+        tx.query(AssertSqlSafe(
+            "update priority_medications set created_at = 'not-a-time' \
+             where id = (select max(id) from priority_medications)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select max(id) as id from priority_medications".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/priority-medications")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 2);
+}
+
+/// A priority whose medication cannot be read is still shown, with the id it points at.
+///
+/// Red if the list goes back to `get()` on the medications, or if a missing medication goes back to
+/// being printed as an empty name: an unreadable medication would then look like one with no name.
+#[laravel::test]
+async fn a_priority_whose_medication_cannot_be_read_is_shown_with_the_medication_id(app: Application) {
+    let user = signed_in().await;
+
+    let master = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into master_medications (name, created_at, updated_at) \
+             values ('كونجستال', '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from master_medications".to_owned()))
+            .select()
+            .await?;
+
+        let id = rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0);
+
+        tx.query(AssertSqlSafe(
+            "insert into priority_medications (master_medication_id, active_from, created_at, updated_at) \
+             values (?, null, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ))
+        .bind(id)
+        .statement()
+        .await?;
+
+        tx.query(AssertSqlSafe(
+            "update master_medications set created_at = 'not-a-time' where id = ?".to_owned(),
+        ))
+        .bind(id)
+        .statement()
+        .await?;
+
+        Ok(id)
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/priority-medications")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        // The row stays and still says which medication it prioritises; only the name is missing.
+        .assert_json_path("data.0.master_medication_id", master)
+        .assert_json_path("data.0.name", serde_json::Value::Null)
+        .assert_json_path("medications_unreadable.0", master)
+        .assert_json_path("total", 1);
 }

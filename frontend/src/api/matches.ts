@@ -14,10 +14,15 @@ export type MatchStatus = MatchRow['status']
 export interface MatchPage {
   matches: MatchRow[]
   /**
-   * Ids of rows the server could not read. Empty is normal; a number here means the page has to say
-   * so, because a list that quietly returns nine of ten is the same lie as one that returns none.
+   * Ids of pairings the server could not read. Empty is normal; a number here means the page has to
+   * say so, because a list that quietly returns nine of ten is the same lie as one that returns none.
    */
   unreadable: number[]
+  /**
+   * A pairing whose offer or request could not be read is still shown, with that side absent. These
+   * are the ids, so the page can say which side is missing rather than calling it gone.
+   */
+  sidesUnreadable: { offers: number[]; requests: number[] }
   total: number
   currentPage: number
   lastPage: number
@@ -32,6 +37,7 @@ export async function getMatches(
   return {
     matches: result.data,
     unreadable: result.unreadable,
+    sidesUnreadable: result.sides_unreadable,
     total: result.total,
     currentPage: result.current_page,
     lastPage: result.last_page,

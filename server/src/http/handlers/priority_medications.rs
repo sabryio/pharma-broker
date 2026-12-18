@@ -2,54 +2,86 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::http::partial::{Partial, placeholders, read};
 use crate::models::{MasterMedication, PriorityMedication};
 
 /// A priority medication with the medication it names, so the page does not need a second request to
 /// say what is prioritised.
+///
+/// `name` is absent when the medication itself could not be read: the row still exists and the shop
+/// still prioritises it, so it is shown with the id it points at rather than dropped or printed blank.
 #[derive(Serialize)]
 pub struct PriorityRow {
     #[serde(flatten)]
     priority: PriorityMedication,
-    name: String,
+    name: Option<String>,
     form: Option<String>,
 }
 
 /// The medications this shop prioritises, newest first.
+///
+/// Read row by row, both the priorities and the medications they name: decoding either set in one go
+/// made one unreadable value cost the whole list, and the screen then printed a single sentence where
+/// every prioritised medication belonged.
 pub async fn index() -> laravel::Result<Json<serde_json::Value>> {
-    let priorities = PriorityMedication::query()
-        .order_by(PriorityMedication::id.desc())
-        .get()
-        .await?;
+    let priorities = read::<PriorityMedication>(
+        "select * from priority_medications order by id desc".to_owned(),
+        Vec::new(),
+    )
+    .await?;
 
-    let masters = if priorities.is_empty() {
-        Vec::new()
+    let master_ids: Vec<i64> = priorities
+        .rows
+        .iter()
+        .map(|priority| priority.master_medication_id)
+        .collect();
+
+    let masters = if master_ids.is_empty() {
+        Partial {
+            rows: Vec::new(),
+            failed: Vec::new(),
+        }
     } else {
-        MasterMedication::query()
-            .filter(laravel::db::any(
-                priorities
-                    .iter()
-                    .map(|priority| MasterMedication::id.eq(priority.master_medication_id)),
-            ))
-            .get()
-            .await?
+        read::<MasterMedication>(
+            format!(
+                "select * from master_medications where id in ({})",
+                placeholders(master_ids.len())
+            ),
+            master_ids,
+        )
+        .await?
     };
 
     let rows: Vec<PriorityRow> = priorities
+        .rows
         .into_iter()
         .map(|priority| {
-            let master = masters.iter().find(|master| master.id == priority.master_medication_id);
+            let master = masters
+                .rows
+                .iter()
+                .find(|master| master.id == priority.master_medication_id);
 
             PriorityRow {
-                name: master.map(|master| master.name.clone()).unwrap_or_default(),
+                name: master.map(|master| master.name.clone()),
                 form: master.and_then(|master| master.form.clone()),
                 priority,
             }
         })
         .collect();
 
-    let total = rows.len();
+    // The table's own count, not the number of rows that decoded: a priority this version cannot read
+    // is still a priority, and a total that shrinks with a decode failure hides exactly the problem.
+    let total = PriorityMedication::query().count().await?;
 
-    Ok(Json(json!({ "data": rows, "total": total })))
+    Ok(Json(json!({
+        "data": rows,
+        // Priorities this list could not read, by id. Empty is the normal answer.
+        "unreadable": priorities.failed,
+        // Medications a shown priority names but this version cannot read. The row stays, with the
+        // medication's id, so the page can say which rather than printing a blank name.
+        "medications_unreadable": masters.failed,
+        "total": total,
+    })))
 }
 
 /// What the screen sends: the medication, and the date it became a priority when the shop knows one.

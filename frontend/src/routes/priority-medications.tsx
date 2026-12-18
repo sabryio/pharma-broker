@@ -11,16 +11,35 @@ import {
   usePriorityMedications,
   useRemovePriorityMedication,
 } from '@/hooks/use-priority-medications'
+import type { PriorityMedication } from '@/api/priority-medications'
 import { PriorityMedicationInput as prioritySchema } from '@contract/contract'
 import { firstIssue } from '@/lib/form'
 import { formatDate } from '@/lib/format'
+import { prioritySentence } from '@/lib/unreadable'
 
 export const Route = createFileRoute('/priority-medications')({
   component: PriorityMedications,
 })
 
+/**
+ * What a row calls the medication: its name, or the id it points at when the server could not read
+ * the medication. A blank cell would look like a medication with no name, which is a different thing
+ * and not true.
+ */
+function medicationLabel(priority: PriorityMedication): string {
+  return priority.name ?? `medication ${priority.master_medication_id} could not be read`
+}
+
 function PriorityMedications() {
-  const { data: priorities, isLoading, error } = usePriorityMedications()
+  const { data: page, isLoading, error } = usePriorityMedications()
+  const priorities = page?.priorities
+
+  // What the server could not read, in one sentence that names the kind and the ids: a priority it
+  // could not read is not shown, and a priority whose medication it could not read is shown with the
+  // medication's id, so the two are different problems for the reader.
+  const unreadableSentence = page
+    ? prioritySentence(page.unreadable, page.medicationsUnreadable)
+    : null
   const { data: masters } = useMasters()
   const add = useAddPriorityMedication()
   const remove = useRemovePriorityMedication()
@@ -60,9 +79,10 @@ function PriorityMedications() {
           <h1 className="text-2xl font-bold text-foreground">Priority medications</h1>
           <p className="text-muted-foreground">
             The medications this shop watches first
-            {priorities && priorities.length > 0 && (
-              <span className="ml-2 text-teal">({priorities.length})</span>
-            )}
+            {/* The server's count, not the number of rows this version could show: a row it cannot
+                read is still a priority the shop has, and a header that counted only what decoded
+                would say "1" beside a list that is missing one. */}
+            {page && page.total > 0 && <span className="ml-2 text-teal">({page.total})</span>}
           </p>
         </div>
 
@@ -136,6 +156,12 @@ function PriorityMedications() {
           </p>
         </form>
 
+        {unreadableSentence && (
+          <div className="glass-card rounded-xl border-destructive/50 p-4">
+            <p className="text-sm text-muted-foreground">{unreadableSentence}</p>
+          </div>
+        )}
+
         <div className="glass-card overflow-hidden rounded-xl">
           {isLoading ? (
             <div className="flex h-48 items-center justify-center">
@@ -171,7 +197,9 @@ function PriorityMedications() {
               <tbody>
                 {(priorities ?? []).map((priority) => (
                   <tr key={priority.id} className="border-b border-border/50 hover:bg-secondary/30">
-                    <td className="px-6 py-4 text-sm font-medium text-foreground">{priority.name}</td>
+                    <td className="px-6 py-4 text-sm font-medium text-foreground">
+                      {medicationLabel(priority)}
+                    </td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">{priority.form ?? '—'}</td>
                     <td className="px-6 py-4 text-sm text-muted-foreground">
                       {priority.active_from ? formatDate(priority.active_from) : 'from the beginning'}
@@ -180,14 +208,14 @@ function PriorityMedications() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Remove ${priority.name} from the priority list`}
+                        aria-label={`Remove ${medicationLabel(priority)} from the priority list`}
                         title="Remove from the priority list - the medication stays"
                         disabled={remove.isPending}
                         onClick={() =>
                           remove.mutate(priority.id, {
                             onSuccess: () =>
                               toast.success(
-                                `${priority.name} is no longer prioritised - the medication itself is untouched`,
+                                `${medicationLabel(priority)} is no longer prioritised - the medication itself is untouched`,
                               ),
                             onError: (failure) =>
                               toast.error(

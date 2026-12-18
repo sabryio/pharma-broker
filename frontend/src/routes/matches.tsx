@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { useMatches, useReviewMatch, useRunMatcher } from '@/hooks/use-matches'
 import { formatDateTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
+import { pairingSentence } from '@/lib/unreadable'
 
 export const Route = createFileRoute('/matches')({
   component: Matches,
@@ -58,6 +59,11 @@ function Matches() {
 
   const matches = data?.matches ?? []
   const lastPage = data?.lastPage ?? 1
+
+  // What the server could not read, in one sentence that names the kind and the ids. A pairing whose
+  // offer or request it could not read is still shown, so it is named under the side it lost rather
+  // than counted as a pairing the reviewer cannot see.
+  const unreadableSentence = data ? pairingSentence(data.unreadable, data.sidesUnreadable) : null
 
   // One post is one post, however many people it pairs with: the rows are grouped by the offer so a
   // shop sees one post with several pairings rather than several rows that look like duplicates.
@@ -116,14 +122,9 @@ function Matches() {
           </Button>
         </div>
 
-        {(data?.unreadable.length ?? 0) > 0 && (
+        {unreadableSentence && (
           <div className="glass-card rounded-xl border-destructive/50 p-4">
-            <p className="text-sm text-muted-foreground">
-              {data?.unreadable.length} {data?.unreadable.length === 1 ? 'pairing' : 'pairings'} could
-              not be read and {data?.unreadable.length === 1 ? 'is' : 'are'} not shown here. The rows
-              are still in the shop's data; something in them is in a shape this version cannot read.
-              The ids are {data?.unreadable.join(', ')}.
-            </p>
+            <p className="text-sm text-muted-foreground">{unreadableSentence}</p>
           </div>
         )}
 
@@ -170,7 +171,11 @@ function Matches() {
                   return (
                     <tr key={first?.offer_id} className="border-b border-border/50 align-top">
                       <td className="px-6 py-4 text-sm font-medium text-foreground">
-                        {offer ? offer.medication_name : 'the offer is gone'}
+                        {offer
+                          ? offer.medication_name
+                          : data?.sidesUnreadable.offers.includes(first?.offer_id ?? -1)
+                            ? `offer ${first?.offer_id} could not be read`
+                            : 'the offer is gone'}
                         {offer && (
                           <span className="mt-1 block text-xs font-normal text-muted-foreground">
                             {strength(offer.concentration)}
@@ -186,7 +191,9 @@ function Matches() {
                             <li key={match.id}>
                               {match.request
                                 ? `${match.request.medication_name} · ${strength(match.request.concentration)}`
-                                : 'the request is gone'}
+                                : data?.sidesUnreadable.requests.includes(match.request_id)
+                                  ? `request ${match.request_id} could not be read`
+                                  : 'the request is gone'}
                             </li>
                           ))}
                         </ul>

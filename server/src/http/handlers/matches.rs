@@ -1,11 +1,12 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
-use crate::http::partial::Partial;
+use crate::http::paged::page;
+use crate::http::partial::{Partial, placeholders};
 use serde::Serialize;
 use serde_json::json;
 
-use crate::http::pages::{last_page, page_size};
+use crate::http::pages::page_size;
 
 use laravel::model::create;
 
@@ -32,6 +33,10 @@ pub struct MatchFilter {
 }
 
 /// The matches, newest first, each with both sides.
+///
+/// Read row by row twice: the pairings, and then each side they name. Decoding a page as a set is what
+/// turned one unreadable value into an empty screen, and a pairing whose offer cannot be read used to
+/// arrive with no offer and no word about it, which reads on the page as "the offer is gone".
 pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<serde_json::Value>> {
     let status = match query.status.as_str() {
         "pending" => Some(MatchStatus::Pending),
@@ -41,16 +46,32 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
         _ => laravel::abort!(422),
     };
 
-    let mut listing = Match::query().order_by(Match::id.desc());
+    let mut filter = None;
+    let mut binds = Vec::new();
 
     if let Some(status) = status {
-        listing = listing.filter(Match::status.eq(status));
+        // The stored spelling, which is the enum's own snake_case name: the column holds what serde
+        // wrote, and a hand-typed string here would drift from it.
+        let stored = serde_json::to_value(status)
+            .ok()
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .unwrap_or_default();
+
+        filter = Some("status = ?".to_owned());
+        binds.push(stored);
     }
 
-    let page = listing.paginate(page_size(query.per_page)).await?;
+    let page = page::<Match>(
+        "matches",
+        filter.as_deref(),
+        binds,
+        page_size(query.per_page) as i64,
+        laravel::pagination::current_page().max(1) as i64,
+    )
+    .await?;
 
-    let (total, per_page, current_page) = (page.total(), page.per_page(), page.current_page());
-    let matches = page.into_items();
+    let unreadable_pairings = page.unreadable;
+    let matches = page.data;
 
     // Read one row at a time, so a single value the decoder refuses costs that row and not the page.
     // The ids that could not be read go back with the answer: a list that quietly returns nine of ten
@@ -66,7 +87,7 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
     } else {
         crate::http::partial::read::<Offer>(
             format!("select * from offers where id in ({})", placeholders(offer_ids.len())),
-            offer_ids.clone(),
+            offer_ids,
         )
         .await?
     };
@@ -82,12 +103,10 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
                 "select * from requests where id in ({})",
                 placeholders(request_ids.len())
             ),
-            request_ids.clone(),
+            request_ids,
         )
         .await?
     };
-
-    let unreadable: Vec<i64> = offers.failed.iter().chain(requests.failed.iter()).copied().collect();
 
     let rows: Vec<MatchRow> = matches
         .into_iter()
@@ -104,13 +123,16 @@ pub async fn index(Query(query): Query<MatchFilter>) -> laravel::Result<Json<ser
 
     Ok(Json(json!({
         "data": rows,
-        // Rows this list could not read, by id. Empty is the normal answer; a number here means the
-        // page must say so rather than pretend the list is complete.
-        "unreadable": unreadable,
-        "total": total,
-        "per_page": per_page,
-        "current_page": current_page,
-        "last_page": last_page(total, per_page),
+        // Pairings this list could not read, by id. Empty is the normal answer; a number here means
+        // the page must say so rather than pretend the list is complete.
+        "unreadable": unreadable_pairings,
+        // A pairing whose offer or request could not be read is still shown, with that side absent.
+        // These are the ids, so the page can say which side is missing instead of calling it gone.
+        "sides_unreadable": { "offers": offers.failed, "requests": requests.failed },
+        "total": page.total,
+        "per_page": page.per_page,
+        "current_page": page.current_page,
+        "last_page": page.last_page,
     })))
 }
 
@@ -294,10 +316,4 @@ pub async fn review(
         "agreed_price": reviewed.agreed_price.map(|amount| amount.to_string()),
         "reviewed_at": reviewed.reviewed_at,
     })))
-}
-
-/// `?, ?, ?` for an `in (...)` list. SQLite binds one value at a time, so the placeholders are built
-/// rather than interpolated: an id is never pasted into SQL as text.
-fn placeholders(count: usize) -> String {
-    std::iter::repeat_n("?", count).collect::<Vec<_>>().join(", ")
 }

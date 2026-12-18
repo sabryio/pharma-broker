@@ -26,6 +26,13 @@ impl<T> Partial<T> {
     }
 }
 
+/// `?, ?, ?` for an `in (...)` list. SQLite binds one value at a time, so the placeholders are built
+/// rather than interpolated: an id is never pasted into SQL as text. Every list that reads a set of
+/// rows by id uses this one, so the shape of the clause is stated once.
+pub fn placeholders(count: usize) -> String {
+    std::iter::repeat_n("?", count).collect::<Vec<_>>().join(", ")
+}
+
 /// Read `sql` and decode each row on its own.
 ///
 /// `binds` are the ids the query filters on, in order. The query must select the row's `id` as `id`,

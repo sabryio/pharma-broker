@@ -290,7 +290,10 @@ export const PriorityMedication = z.object({
   active_from: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
-  name: z.string(),
+  // Absent when the medication this priority names could not be read: the row still says which
+  // medication it points at through `master_medication_id`, so it is shown rather than dropped or
+  // printed with a blank name.
+  name: z.string().nullish(),
   form: z.string().nullish(),
 })
 
@@ -340,7 +343,17 @@ export const contract = {
   priorityMedications: {
     list: oc
       .meta(openapi({ method: 'GET', path: '/api/priority-medications' }))
-      .output(z.object({ data: z.array(PriorityMedication), total: z.number().int() })),
+      .output(
+        z.object({
+          data: z.array(PriorityMedication),
+          total: z.number().int(),
+          // Priority rows the server could not read, by id. Empty is the normal answer.
+          unreadable: z.array(z.number().int()),
+          // Medications a shown priority names but the server could not read, by id. The row is still
+          // shown, with the medication's id where its name belongs.
+          medications_unreadable: z.array(z.number().int()),
+        }),
+      ),
     create: oc
       .meta(openapi({ method: 'POST', path: '/api/priority-medications' }))
       .input(PriorityMedicationInput)
@@ -374,10 +387,17 @@ export const contract = {
       .input(PageInput.merge(z.object({ status: z.enum(['all', 'pending', 'confirmed', 'rejected']).optional() })))
       .output(
         Paginated(MatchRow).extend({
-          // Rows the server could not read, by id. Empty is normal; a number here means the page has
-          // to say so, because a list that quietly returns nine of ten is the same lie as one that
-          // returns none.
+          // Pairings the server could not read, by id. Empty is normal; a number here means the page
+          // has to say so, because a list that quietly returns nine of ten is the same lie as one
+          // that returns none.
           unreadable: z.array(z.number().int()),
+          // A pairing whose offer or request could not be read is still shown, with that side absent.
+          // These are the ids, kept apart from the pairings, so the page can say which side is missing
+          // instead of calling it gone.
+          sides_unreadable: z.object({
+            offers: z.array(z.number().int()),
+            requests: z.array(z.number().int()),
+          }),
         }),
       ),
     run: oc
