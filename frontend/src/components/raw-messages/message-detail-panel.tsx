@@ -20,6 +20,7 @@ import {
 import { StatusBadge } from './status-badge'
 import { formatCompactDateTime } from './utils'
 import type { RawMessage } from './types'
+import { groupLabel } from '@/lib/group-label'
 
 interface MessageDetailPanelProps {
   message: RawMessage | null
@@ -93,8 +94,8 @@ export function MessageDetailPanel({
                         Group
                       </span>
                     </div>
-                    <p className="text-xs truncate">
-                      {message.groupName || message.groupJid}
+                    <p className="text-xs truncate" title={message.groupJid ?? undefined}>
+                      {groupLabel(message.groupName)}
                     </p>
                   </div>
                   <div>

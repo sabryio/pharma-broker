@@ -37,8 +37,15 @@ struct Inbound {
     sender_number: Option<String>,
     #[serde(default)]
     sender_jid: Option<String>,
+    /// The group's name. A string now, always present, with "" for a name the provider does not
+    /// know - so an absent name and an empty one are the same fact and neither is a name.
     #[serde(default)]
     group_name: Option<String>,
+    /// Whether the provider knows the name at all, sent beside the string so a consumer does not
+    /// have to read "" as a name. Absent from a provider that predates it, which is why it is an
+    /// option rather than a bool.
+    #[serde(default)]
+    group_name_known: Option<bool>,
     kind: String,
     #[serde(default)]
     body: Option<String>,
@@ -466,14 +473,20 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         None => None,
     };
 
-    let chat_id = Some(
-        chat_for(
-            &message.chat,
-            message.group_name.as_deref(),
-            message.chat.ends_with("@g.us"),
-        )
-        .await?,
-    );
+    // The name as the app will use it: a name the provider knows, or nothing. "" and
+    // `group_name_known: false` are both "unknown" - the wire sends the empty string now rather than
+    // null, so a reader that only checked for null would store a blank name and every screen would
+    // print it, and the fallback those screens have for a missing name is the raw JID. Storing none
+    // is what makes "unknown" reachable at all.
+    let group_name: Option<String> = message
+        .group_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .filter(|_| message.group_name_known != Some(false))
+        .map(str::to_owned);
+
+    let chat_id = Some(chat_for(&message.chat, group_name.as_deref(), message.chat.ends_with("@g.us")).await?);
 
     let stored = create!(Message {
         external_id: Some(message.id.clone()),
@@ -484,7 +497,7 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         sender: message.sender.clone(),
         sender_number: message.sender_number.clone(),
         sender_jid: message.sender_jid.clone(),
-        group_name: message.group_name.clone(),
+        group_name: group_name.clone(),
         participant_id,
         chat_id,
         kind: &message.kind,

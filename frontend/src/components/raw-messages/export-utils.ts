@@ -4,6 +4,7 @@
  */
 
 import type { RawMessage } from '@/schema/raw-message'
+import { groupLabel } from '@/lib/group-label'
 
 // =============================================================================
 // Types
@@ -34,7 +35,7 @@ const ESSENTIAL_COLUMNS: CSVColumn[] = [
   { header: 'ID', accessor: (msg) => msg.id },
   { header: 'Content', accessor: (msg) => msg.content },
   { header: 'Timestamp', accessor: (msg) => msg.timestamp },
-  { header: 'Group Name', accessor: (msg) => msg.groupName ?? '' },
+  { header: 'Group Name', accessor: (msg) => groupLabel(msg.groupName) },
   { header: 'Participant Name', accessor: (msg) => msg.participantName ?? '' },
 ]
 
@@ -50,7 +51,7 @@ const ALL_COLUMNS: CSVColumn[] = [
   { header: 'Error', accessor: (msg) => msg.error ?? '' },
   { header: 'Created At', accessor: (msg) => msg.createdAt },
   { header: 'Group ID', accessor: (msg) => msg.groupId },
-  { header: 'Group Name', accessor: (msg) => msg.groupName ?? '' },
+  { header: 'Group Name', accessor: (msg) => groupLabel(msg.groupName) },
   { header: 'Group JID', accessor: (msg) => msg.groupJid ?? '' },
   { header: 'Participant ID', accessor: (msg) => msg.participantId },
   { header: 'Participant Name', accessor: (msg) => msg.participantName ?? '' },

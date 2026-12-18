@@ -2316,3 +2316,75 @@ async fn a_post_that_stated_no_price_answers_null(app: Application) {
         .assert_json_path("data.0.price", serde_json::Value::Null)
         .assert_json_path("data.0.expiry", serde_json::Value::Null);
 }
+
+/// A group whose name the provider does not know arrives as "" with `group_name_known` false, and
+/// the row keeps no name rather than an empty one.
+///
+/// Red before this: the empty string was stored as the chat's name and the message's, so the only
+/// "no name" the screens ever saw was a name that happened to be blank - and their fallback for a
+/// missing name is the raw JID, which is the thing the wire change was made to stop showing.
+#[laravel::test]
+async fn a_group_with_no_known_name_is_stored_without_one(app: Application) {
+    let _model = model_says(r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90}"#);
+
+    let mut body: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-160", "متوفر اوجمنتين")).unwrap_or_default();
+    body["data"]["message"]["group_name"] = serde_json::json!("");
+    body["data"]["message"]["group_name_known"] = serde_json::json!(false);
+    let body = body.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-160")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 1).await;
+
+    let stored: Option<String> = laravel::db::table("messages").value("group_name").await.unwrap();
+    let chat_name: Option<String> = laravel::db::table("chats").value("name").await.unwrap();
+
+    assert!(
+        stored.is_none(),
+        "an unknown name is stored as none, not as a blank: {stored:?}"
+    );
+    assert!(
+        chat_name.is_none(),
+        "the conversation keeps no blank name either: {chat_name:?}"
+    );
+}
+
+/// A name the provider does know still lands, and so does the known flag beside it being true.
+///
+/// Red if the normalisation turns every name into "unknown" - the cheap way to pass the case above
+/// is to stop storing names at all, and this is the case that refuses it.
+#[laravel::test]
+async fn a_group_name_the_provider_knows_is_stored(app: Application) {
+    let _model = model_says(r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90}"#);
+
+    let mut body: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-161", "متوفر اوجمنتين")).unwrap_or_default();
+    body["data"]["message"]["group_name"] = serde_json::json!("صيدليات الجيزة");
+    body["data"]["message"]["group_name_known"] = serde_json::json!(true);
+    let body = body.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-161")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 1).await;
+
+    let stored: Option<String> = laravel::db::table("messages").value("group_name").await.unwrap();
+
+    assert_eq!(stored.as_deref(), Some("صيدليات الجيزة"));
+}

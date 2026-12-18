@@ -52,6 +52,7 @@ import { cn } from '@/lib/utils'
 import { StatusBadge } from './status-badge'
 import { truncateContent, formatCompactDateTime } from './utils'
 import type { RawMessage, SortField, SortOrder } from './types'
+import { groupLabel } from '@/lib/group-label'
 
 const columnHelper = createColumnHelper<RawMessage>()
 
@@ -204,9 +205,14 @@ export function MessageTable({
         cell: (info) => {
           const groupName = info.getValue()
           const groupJid = info.row.original.groupJid
+          // A group nobody named says so. The JID stays reachable on hover rather than printed in
+          // its place: it is a fact about the message, not the group's name.
           return (
-            <span className="text-xs text-muted-foreground line-clamp-1">
-              {groupName || groupJid?.slice(0, 12)}
+            <span
+              className="text-xs text-muted-foreground line-clamp-1"
+              title={groupJid ?? undefined}
+            >
+              {groupLabel(groupName)}
             </span>
           )
         },
