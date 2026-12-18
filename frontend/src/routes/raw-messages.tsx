@@ -42,7 +42,9 @@ export const Route = createFileRoute('/raw-messages')({
   component: RawMessages,
 })
 
-function RawMessages() {
+/// The screen, exported so a test can mount it without going through the router. The route below
+/// is the only thing that has to exist for the app; this is the thing a test needs to render.
+export function RawMessages() {
   const navigate = useNavigate()
 
   // State
