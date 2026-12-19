@@ -898,6 +898,98 @@ async fn the_matcher_stores_the_pairing_and_the_reason_the_model_gave(app: Appli
     assert_eq!(stored_reason, reason, "the reason is the model's own words");
 }
 
+/// A pairing the decoder cannot read is skipped and counted, and a re-suggested pair is already paired.
+///
+/// Red if `run` decodes the pairings as a set - one refused value then answers a single error and
+/// pairs nothing - and red if a skipped pairing is silently created again: the second run suggests the
+/// same pair the table already holds, and the unique index, not the run's memory of the table, is what
+/// says so. The two numbers are asserted apart, because "could not read it" and "it is already there"
+/// are different facts and one number for both would hide which happened.
+#[laravel::test]
+async fn a_run_skips_an_unreadable_pairing_and_counts_it_apart_from_an_existing_one(app: Application) {
+    let user = signed_in().await;
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-260", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-261", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    let _matcher = model_says(&json!([{ "post_id": request_id, "reason": "نفس الدوا بنفس التركيز" }]).to_string());
+
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1)
+        .assert_json_path("skipped.pairings", 0);
+
+    // A value the decoder refuses in the pairing's own row, of the kind the seed produced by accident.
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe("update matches set agreed_price = 'x'".to_owned()))
+            .statement()
+            .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    // The model suggests the same pair again. The run cannot see the pairing - it will not decode -
+    // so it tries to write it, and the unique index is what stops a second row existing.
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 0)
+        .assert_json_path("already", 1)
+        .assert_json_path("skipped.pairings", 1);
+
+    let pairings: u64 = laravel::db::table("matches").count().await.unwrap();
+    assert_eq!(
+        pairings, 1,
+        "a pairing that could not be read was written a second time"
+    );
+}
+
 /// A model that says `[]` has decided there is no match, and nothing is stored.
 ///
 /// Red if Rust pairs on its own when the model declines: the whole point of moving the decision is

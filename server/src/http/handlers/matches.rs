@@ -148,27 +148,55 @@ const CANDIDATES_PER_CALL: usize = 25;
 pub async fn run(
     parser: laravel::config::Section<crate::config::AiParser>,
 ) -> laravel::Result<Json<serde_json::Value>> {
-    let offers = Offer::query()
-        .filter(Offer::status.eq(OfferStatus::Active))
-        .get()
-        .await?;
-    let requests = Request::query()
-        .filter(Request::status.eq(RequestStatus::Active))
-        .order_by(Request::id.desc())
-        .get()
-        .await?;
-    let existing = Match::query().get().await?;
+    // Read row by row, the way the pages do: one value the decoder refuses costs that row and not the
+    // run. Decoding these as sets is what made a single unreadable id answer one error and pair
+    // nothing at all. Filtering the open posts in Rust rather than in SQL is the same work the run did
+    // before - it loaded both tables whole either way - and `partial::read` binds ids only.
+    let offers = crate::http::partial::read::<Offer>("select * from offers".to_owned(), Vec::new()).await?;
+    let requests =
+        crate::http::partial::read::<Request>("select * from requests order by id desc".to_owned(), Vec::new()).await?;
+    let existing = crate::http::partial::read::<Match>("select * from matches".to_owned(), Vec::new()).await?;
+    let messages = crate::http::partial::read::<Message>("select * from messages".to_owned(), Vec::new()).await?;
+
+    let offers_skipped = offers.failed.len();
+    let requests_skipped = requests.failed.len();
+    let pairings_skipped = existing.failed.len();
+    let messages_skipped = messages.failed.len();
+
+    let offers: Vec<Offer> = offers
+        .rows
+        .into_iter()
+        .filter(|offer| offer.status == OfferStatus::Active)
+        .collect();
+    let requests: Vec<Request> = requests
+        .rows
+        .into_iter()
+        .filter(|request| request.status == RequestStatus::Active)
+        .collect();
+    let existing = existing.rows;
+
+    // A post whose row could not be read is not paired and not guessed at: its pairings are simply
+    // absent, and the counts below say so where the run's outcome is read.
+    let skipped = json!({
+        "offers": offers_skipped,
+        "requests": requests_skipped,
+        "pairings": pairings_skipped,
+        "messages": messages_skipped,
+    });
 
     // The posts themselves, so the model reads what was said rather than a name the reader stored.
-    let bodies: std::collections::HashMap<i64, String> = Message::query()
-        .get()
-        .await?
+    let bodies: std::collections::HashMap<i64, String> = messages
+        .rows
         .into_iter()
         .map(|message| (message.id, message.body.unwrap_or_default()))
         .collect();
 
     let mut added = 0;
     let mut considered = 0;
+    // A pairing the table already holds, found because the insert was refused rather than because the
+    // run remembered the table. Its own number, because "already paired" is a fact about the data and
+    // "skipped" is a fact about the decoder, and one number for both says nothing.
+    let mut already = 0;
     // A call that could not be made is not the model declining. Counting them keeps the two apart on
     // the screen: "paired none" and "could not ask" are different problems for whoever is watching.
     let mut failed = 0;
@@ -215,21 +243,46 @@ pub async fn run(
                     continue;
                 }
 
-                create!(Match {
+                // The unique index on (offer_id, request_id) is the authority on whether this pair
+                // already exists - the table above cannot answer it when a pairing failed to decode,
+                // and it never could answer a second worker. Losing that race is not a failure to
+                // report: the pairing is there, which is what the run wanted. Anything else is real
+                // and goes back to the caller.
+                match create!(Match {
                     offer_id: offer.id,
                     request_id: suggestion.post_id,
                     reason: Some(suggestion.reason),
                 })
-                .await?;
+                .await
+                {
+                    Ok(_) => added += 1,
+                    Err(error) => {
+                        let paired = Match::query()
+                            .filter(Match::offer_id.eq(offer.id))
+                            .filter(Match::request_id.eq(suggestion.post_id))
+                            .exists()
+                            .await?;
 
-                added += 1;
+                        if !paired {
+                            return Err(error);
+                        }
+
+                        already += 1;
+                    }
+                }
             }
         }
     }
 
-    Ok(Json(
-        json!({ "added": added, "considered": considered, "failed": failed }),
-    ))
+    Ok(Json(json!({
+        "added": added,
+        "considered": considered,
+        "already": already,
+        "failed": failed,
+        // What the decoder refused, by table. Empty is the normal answer; a number here means the run
+        // paired less than the open posts and the screen must say so rather than read as complete.
+        "skipped": skipped,
+    })))
 }
 
 /// What a reviewer sends: the new status, a note when they wrote one, and the price that was agreed
