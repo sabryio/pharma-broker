@@ -2388,3 +2388,42 @@ async fn a_group_name_the_provider_knows_is_stored(app: Application) {
 
     assert_eq!(stored.as_deref(), Some("صيدليات الجيزة"));
 }
+
+/// A model that wraps its answer in a fence, and types its numbers as numbers, still produces a
+/// reading - through the real `read` path, not just through the parser's own helpers.
+///
+/// Red when `read` stops pulling the object out of the reply: the unit case above tests the helper,
+/// this one tests that the helper is the one being used, which is the difference between a function
+/// that works and a function that is called. Red, too, when the numeric fields stop being read as
+/// text: the reading fails to parse and the post is stored unread.
+#[laravel::test]
+async fn a_reply_in_a_fence_with_numbers_still_reads(app: Application) {
+    let _model = model_says(
+        "```json\n{\"kind\":\"Offer\",\"medication_name\":\"اوجمنتين\",\"quantity\":20,\"unit\":\"علبة\",\"price\":95,\"confidence\":90}\n```",
+    );
+
+    let body = delivery("wamid-170", "متوفر اوجمنتين 20 علبه سعر 95");
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-170")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("message_readings", 1).await;
+
+    let name: Option<String> = laravel::db::table("message_readings")
+        .value("medication_name")
+        .await
+        .unwrap();
+    let quantity: Option<String> = laravel::db::table("message_readings").value("quantity").await.unwrap();
+    let error: Option<String> = laravel::db::table("message_readings").value("error").await.unwrap();
+
+    assert!(error.is_none(), "a fenced reply is not a failure: {error:?}");
+    assert_eq!(name.as_deref(), Some("اوجمنتين"));
+    assert_eq!(quantity.as_deref(), Some("20"), "a number is read as its text");
+}

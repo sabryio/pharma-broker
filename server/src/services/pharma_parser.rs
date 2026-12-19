@@ -35,15 +35,61 @@ struct Reply {
     /// The four things a post may state, plus the words each value was taken from. All optional: a
     /// field the post does not state is absent from the object the model returns, and stays absent
     /// here rather than becoming a zero or an empty string.
+    #[serde(default, deserialize_with = "text_or_number")]
     quantity: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     unit: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     price: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     expiry: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     quantity_text: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     unit_text: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     price_text: Option<String>,
+    #[serde(default, deserialize_with = "text_or_number")]
     expiry_text: Option<String>,
     confidence: Option<u8>,
+}
+
+/// A field the model may write as a number instead of the string the prompt asked for.
+///
+/// `{"quantity": 20}` and `{"quantity": "20"}` are the same fact about the post, and a reader that
+/// refused the first would throw away a post the shop could trade - a whole run of them, because a
+/// model that types one of the four as a number usually types all four that way. A blank string is
+/// the absence the prompt asked to leave out, written a different way, so it is read as absent
+/// rather than kept as a value the shop never wrote.
+fn text_or_number<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<serde_json::Value>::deserialize(deserializer)?;
+
+    Ok(value.and_then(|value| match value {
+        serde_json::Value::String(text) => {
+            let text = text.trim();
+
+            (!text.is_empty()).then(|| text.to_owned())
+        }
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }))
+}
+
+/// The JSON object inside whatever the model wrapped it in.
+///
+/// A model asked for one JSON object and nothing else still answers inside a ```json fence, or with
+/// a sentence before the object, often enough that a reader which accepts only a bare object fails
+/// every post from that model - and the shop sees a reading error on every message, which reads as
+/// a broken app rather than as a formatting habit. The first `{` to the last `}` is the object;
+/// anything around it is the model talking to itself.
+fn json_object(raw: &str) -> Option<&str> {
+    let start = raw.find('{')?;
+    let end = raw.rfind('}')?;
+
+    (end > start).then(|| &raw[start..=end])
 }
 
 /// What the model is asked for, and the rules it reads the post by.
@@ -122,7 +168,11 @@ pub async fn read(text: &str, config: &AiParser) -> Result<ModelReading, ReadErr
 
     let raw_output = reply_content(&payload)?;
 
-    let reply: Reply = match serde_json::from_str(&raw_output) {
+    // The object inside the reply, not the reply itself: a fence or a sentence around it is the
+    // model's formatting, not a different answer.
+    let object = json_object(&raw_output).unwrap_or(&raw_output);
+
+    let reply: Reply = match serde_json::from_str(object) {
         Ok(reply) => reply,
         Err(error) => {
             return Err(ReadError::with_the_reply(
@@ -164,7 +214,15 @@ fn reply_content(payload: &Value) -> Result<String, ReadError> {
 fn validate(reply: Reply, raw_output: String) -> Result<ModelReading, String> {
     // `{}` is the model saying the post is not about trading medicines. It is not an error to
     // report to the shop: nothing is stored, and the message stays unread.
-    let kind = match reply.kind.as_deref() {
+    // Trimmed and lowered before it is matched: "Offer" and " offer " are the same answer, and a
+    // model that capitalises its own key is not a model that read the post differently.
+    let kind = match reply
+        .kind
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
         Some("offer") => ReadingKind::Offer,
         Some("request") => ReadingKind::Request,
         other => {
@@ -183,9 +241,12 @@ fn validate(reply: Reply, raw_output: String) -> Result<ModelReading, String> {
         kind,
         medication_name: medication_name.trim().to_owned(),
         concentration: reply.concentration.filter(|value| !value.trim().is_empty()),
-        // Passed through exactly as the model wrote them. No trimming, no coercion to a number, no
-        // check against the text: the rules are in the prompt, and code that second-guesses them
-        // would be a second set of rules in a second place.
+        // The values as the model wrote them. Nothing here checks a value against the text or
+        // against the other fields: the rules are in the prompt, and code that second-guessed them
+        // would be a second set of rules in a second place. The two things that are not values -
+        // a number where a string was asked for, and a blank where absence was asked for - are
+        // settled on the way in by `text_or_number`, because they are about the shape of the reply
+        // rather than about what the post said.
         quantity: reply.quantity,
         unit: reply.unit,
         price: reply.price,
@@ -266,6 +327,51 @@ mod tests {
         assert_eq!(reading.medication_name, "اوجمنتين");
         assert_eq!(reading.concentration.as_deref(), Some("1جم"));
         assert_eq!(reading.confidence, 90);
+    }
+
+    /// A reply wrapped in a fence, or with a sentence before it, is still the object we asked for.
+    ///
+    /// Red before `json_object`: a model that answers ```json {...} ``` fails `from_str` and every
+    /// post it reads comes back as a reading error, which looks like a broken app rather than a
+    /// formatting habit. A stub never does this; a real model does it often enough to matter.
+    #[test]
+    fn the_object_is_read_out_of_a_fence_or_a_sentence() {
+        let fenced = "```json\n{\"kind\":\"offer\",\"medication_name\":\"اوجمنتين\",\"confidence\":90}\n```";
+        let chatty =
+            "Here is what the post says: {\"kind\":\"offer\",\"medication_name\":\"اوجمنتين\"} Hope that helps.";
+
+        for raw in [fenced, chatty] {
+            let object = json_object(raw).expect("an object is in there");
+            let reply: Reply = serde_json::from_str(object).expect("the object parses");
+            let reading = validate(reply, raw.to_owned()).expect("and it reads");
+
+            assert_eq!(reading.kind, ReadingKind::Offer);
+            assert_eq!(reading.medication_name, "اوجمنتين");
+        }
+
+        // No object at all is not silently accepted: the caller reports the reply it got.
+        assert!(json_object("I cannot read this post.").is_none());
+    }
+
+    /// A number where the prompt asked for a string is the same fact, and a blank is absent.
+    ///
+    /// Red before `text_or_number`: `{"quantity": 20}` fails to deserialise as a string and the
+    /// whole reading is thrown away, and `{"price": ""}` is stored as a price of nothing - which is
+    /// the one value the shop cannot tell from a price it wrote and left blank.
+    #[test]
+    fn a_number_is_read_as_its_text_and_a_blank_as_absent() {
+        let reply: Reply = serde_json::from_str(
+            r#"{"kind":"Offer","medication_name":"اوجمنتين","quantity":20,"unit":"علبة","price":95,"expiry":"","confidence":90}"#,
+        )
+        .expect("numbers and blanks are the model's typing, not a different answer");
+
+        let reading = validate(reply, "{}".to_owned()).expect("it reads");
+
+        assert_eq!(reading.kind, ReadingKind::Offer, "a capitalised kind is the same kind");
+        assert_eq!(reading.quantity.as_deref(), Some("20"));
+        assert_eq!(reading.unit.as_deref(), Some("علبة"));
+        assert_eq!(reading.price.as_deref(), Some("95"));
+        assert!(reading.expiry.is_none(), "a blank expiry is no expiry");
     }
 
     /// A post that never says a strength is still a post. Blank is absent, not a value.
