@@ -457,6 +457,18 @@ async fn ingest(delivery: Delivery) -> laravel::Result<Json<serde_json::Value>> 
         laravel::abort!(422);
     };
 
+    // An outbound message is not a post. whatsclaw echoes what this app sent back to its webhooks,
+    // and reading our own words as a shop's message would put medicine on the board that the shop
+    // never offered - PharmaBridge refuses the same case for the same reason. The delivery is
+    // recorded and answered rather than retried, because nothing about it changes on a second try.
+    if message.direction != "inbound" {
+        return Ok(Json(json!({
+            "status": "ignored",
+            "reason": "outbound",
+            "delivery": delivery.id,
+        })));
+    }
+
     if Message::query()
         .filter(Message::external_id.eq(&message.id))
         .exists()

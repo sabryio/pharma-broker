@@ -2427,3 +2427,49 @@ async fn a_reply_in_a_fence_with_numbers_still_reads(app: Application) {
     assert_eq!(name.as_deref(), Some("اوجمنتين"));
     assert_eq!(quantity.as_deref(), Some("20"), "a number is read as its text");
 }
+
+/// An outbound message is echoed back to the webhook, and it is not a post.
+///
+/// whatsclaw fans everything on the session to its webhooks, including what this app sent. Reading
+/// our own words would store a message the shop never wrote and, worse, let the model read it as an
+/// offer - medicine on the board that nobody offered. Red before the guard: the row was stored and
+/// queued for reading like any other.
+#[laravel::test]
+async fn an_outbound_message_is_recorded_and_not_ingested(app: Application) {
+    let mut body: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-180", "متوفر اوجمنتين 20 علبه")).unwrap_or_default();
+    body["data"]["message"]["direction"] = serde_json::json!("out");
+    let body = body.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-180")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    // The delivery is answered before its work runs, so wait for the work to end rather than for a
+    // row that will never come: `done` with no message is the passing shape here.
+    for _ in 0..40 {
+        let state: Option<String> = laravel::db::table("webhook_inbox")
+            .filter(laravel::db::col("delivery_id").eq("delivery-180"))
+            .value("state")
+            .await
+            .unwrap();
+
+        if state.as_deref() == Some("done") {
+            break;
+        }
+
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+
+    let messages: u64 = laravel::db::table("messages").count().await.unwrap();
+    let readings: u64 = laravel::db::table("message_readings").count().await.unwrap();
+
+    assert_eq!(messages, 0, "an outbound message is not stored as an incoming one");
+    assert_eq!(readings, 0, "and it is never sent to the reader");
+}
