@@ -99,6 +99,23 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### Group names that arrive late, and a group nobody named (2026-12-21)
+
+Two defects about a name the shop had and the app threw away or hid. `chat_for` returned an existing
+chat row untouched, so a group whose first message arrived with `group_name: ""` - what the gateway
+sends before it has cached the name - stayed "Unknown group" on every screen for as long as the row
+lived, with the real name in the next delivery. A name that arrives later now fills a name that was
+never known, and does not replace one that was; the update carries `and (name is null or trim(name) =
+'')` so two deliveries cannot race into the wrong name. Separately, the list of groups behind an offer
+or a request skipped chats without a name, so the row read "seen in " and stopped; the group now
+travels as an empty string and the two screens render it through `groupLabel`, the same helper the raw
+messages table already used.
+
+`docs/screenshots/offers-unnamed-group.jpg` is the picture: a delivery signed and posted to the running
+app, with an empty group name, read into an offer by the stand-in model, and the top row reading
+`seen in Unknown group` beside rows that carry the real name. The 19 December capture this replaced was
+lost with `/downloads`; this one is in the repository, which is where pictures that matter belong.
+
 ## Next, in order
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
