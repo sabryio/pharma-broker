@@ -191,6 +191,11 @@ pub async fn run(
         .map(|message| (message.id, message.body.unwrap_or_default()))
         .collect();
 
+    // One spelling, one medication: the curated names and the spellings a shop attached to them, read
+    // once for the whole run. A post written "اوجمنتين" and a master curated as "Augmentin" are the
+    // same medication, and the model is told that rather than being asked to know it.
+    let canonical = crate::services::aliases::canonical_names().await?;
+
     let mut added = 0;
     let mut considered = 0;
     // A pairing the table already holds, found because the insert was refused rather than because the
@@ -218,7 +223,7 @@ pub async fn run(
                 .iter()
                 .map(|request| crate::services::match_parser::Candidate {
                     post_id: request.id,
-                    medication_name: request.medication_name.clone(),
+                    medication_name: crate::services::aliases::resolve(&canonical, &request.medication_name),
                     concentration: request.concentration.clone(),
                     text: bodies.get(&request.message_id).cloned().unwrap_or_default(),
                 })
@@ -226,6 +231,7 @@ pub async fn run(
 
             let Ok(suggestions) = crate::services::match_parser::choose(
                 bodies.get(&offer.message_id).map(String::as_str).unwrap_or_default(),
+                &crate::services::aliases::resolve(&canonical, &offer.medication_name),
                 &candidates,
                 &parser,
             )

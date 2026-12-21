@@ -25,8 +25,15 @@ pub struct Candidate {
 /// Ask the model which of these candidates the post belongs with.
 ///
 /// Rust fetches the candidates and stores the answer; it does not decide. Nothing is filtered by name
-/// first: two people spelling one drug differently is exactly the pair that must not be lost.
-pub async fn choose(post: &str, candidates: &[Candidate], config: &AiParser) -> Result<Vec<Suggestion>, String> {
+/// first: two people spelling one drug differently is exactly the pair that must not be lost - and the
+/// name each side is described by is the curated one when a shop has curated that spelling, so the
+/// comparison is between medications rather than between the words two people typed.
+pub async fn choose(
+    post: &str,
+    post_medication_name: &str,
+    candidates: &[Candidate],
+    config: &AiParser,
+) -> Result<Vec<Suggestion>, String> {
     let Some(base_url) = config.base_url.as_deref() else {
         return Err("AI_BASE_URL is not set".to_owned());
     };
@@ -56,7 +63,7 @@ pub async fn choose(post: &str, candidates: &[Candidate], config: &AiParser) -> 
             "response_format": { "type": "json_object" },
             "messages": [
                 { "role": "system", "content": MATCH_PROMPT },
-                { "role": "user", "content": json!({ "post": post, "open_posts": listing }).to_string() }
+                { "role": "user", "content": json!({ "post": post, "medication_name": post_medication_name, "open_posts": listing }).to_string() }
             ]
         }))
         .await

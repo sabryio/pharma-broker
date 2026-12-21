@@ -27,15 +27,12 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   is 422 rather than an empty page. The Urgent column is gone because nothing computes urgency; the
   Source column that rendered a nil group id is gone; the Matches column is a link to the pairs that
   exist rather than a count of zero.
-- Slice 1z: weights, and the matcher resolves spellings. `match_weights` holds one row per factor
-  with the value the matcher reads, seeded with `same_medication` 80 and `price_within_target` 20;
-  `GET /api/weights` lists them and `PATCH /api/weights/{match_weight}` changes a value between 0 and
-  100. `score()` is replaced, not wrapped: a name now resolves to its master through the curated
-  names and spellings before anything is compared, so a post written as "اوجمنتين 1جم" pairs with one
-  written as "اوجمنتين". A name that is not curated falls back to comparing the strings, so an
-  uncurated shop still matches a post to itself and nothing is guessed about what it meant. The score
-  is the stored weights added up and clamped to 100, and the row says which path it took: "same
-  medication, through its curated spellings" or "same medication name, not yet curated".
+- Slice 1z: weights, and the matcher resolves spellings. **Replaced, 2026-12-21 - see the note under
+  "Closed, with what it was"; this slice described a `match_weights` table and a `score()` that are not
+  in the tree.** What survived from it is the half that mattered: a post's spelling resolves to the
+  medication it belongs to through the curated names and spellings, and that resolution now happens
+  where the decision is made (`services/aliases.rs`, read by the matcher in `handlers/matches.rs`), so
+  the model is asked to compare medications rather than the words two shops typed.
 - Slice 1x: priority medications. `priority_medications` holds one row per master medication, with a
   nullable `active_from` that means "from the beginning" when it is empty - the truer statement for a
   medication that was always prioritised than a date invented the day someone typed it in. Three
@@ -47,8 +44,9 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   `POST /api/matches/run` pairs every active offer with every active request for the same medication
   and answers how many it added (a second run adds nothing - the test pins that), `PATCH
   /api/matches/{match}` records the reviewer's status and note with `reviewed_at` from the database's
-  own clock. One rule, `score()`, says a pair matches; the weights module replaces it rather than
-  sitting beside it. The page-number ceiling moved to `pages::last_page`, so the one expression the
+  own clock. A model decides a pair, not a rule: `services/match_parser.rs` is asked which of the open
+  posts this one belongs with, answers with ids and reasons, and `[]` means none. (This was `score()`
+  with stored weights when the slice was written; replaced 2026-12-21, see "Closed, with what it was".) The page-number ceiling moved to `pages::last_page`, so the one expression the
   messages list also needed lives in one place. All three routes are on the contract and checked
   against the running server.
 - Slice 0t: the contract client is built on first use, so importing a module no longer needs a
@@ -122,6 +120,21 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
     closed by the matches module.
 
 ## Closed, with what it was
+
+- **The weights and the rule that scored a pair (2026-12-21).** The Done list above carried two slices
+  describing a `match_weights` table, a `score()` that added stored weights and clamped them to 100, and
+  `GET`/`PATCH /api/weights` for a shop to tune it. None of it is in the tree: no such table in
+  `database/migrations`, no such string in `src`, no such function. What decides a pair is the model in
+  `services/match_parser.rs`, called from `handlers/matches.rs` `run`, and what is stored is the reason
+  it gave in its own words. The claims are corrected here rather than deleted, because a Done list that
+  describes work that does not exist is worse than no list: it reads as a record and is not one.
+  What the replacement lost, stated so it is a decision rather than an accident: a pair is no longer
+  reproducible from the data (the same two posts can be judged differently across runs or model
+  versions), there is no number for a reviewer to inspect beyond the model's prose, and a shop can no
+  longer tune matching at all - the weights knob went with the rule. What it gained: two spellings of one
+  medication can pair without anyone curating them first, and the run's own result says what it skipped
+  and what it could not read. If the knob or the number is wanted back, that is a fact to build, not a
+  figure to render.
 
 - The fast-check property test: the property was right, the generator was wrong. `fc.date()` can
   produce an Invalid Date and `.toISOString()` threw inside the generator, so it failed on roughly

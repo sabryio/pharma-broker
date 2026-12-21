@@ -990,6 +990,102 @@ async fn a_run_skips_an_unreadable_pairing_and_counts_it_apart_from_an_existing_
     );
 }
 
+/// A curated spelling is what makes two posts one medication, and the model is told so.
+///
+/// Red if the matcher stops resolving names through the curation tables: the model is handed the words
+/// the shop typed, "اوجمنتين" on both sides of a master curated as "Augmentin", and the pairing then
+/// depends on the model already knowing the brand rather than on the shop having curated it. The
+/// assertion is on what the model was sent, because the model is what decides - a fake that answers
+/// "pair them" cannot tell the two versions apart.
+#[laravel::test]
+async fn a_curated_spelling_is_what_tells_the_matcher_two_posts_are_one_medication(app: Application) {
+    let user = signed_in().await;
+
+    // The shop curated the spelling: the medication's own name is Augmentin, and "اوجمنتين" is one of
+    // the spellings it arrives as.
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into master_medications (name, created_at, updated_at) \
+             values ('Augmentin', '2026-12-21T12:00:00Z', '2026-12-21T12:00:00Z')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        tx.query(AssertSqlSafe(
+            "insert into medication_aliases (alias, master_medication_id, created_at, updated_at) \
+             select 'اوجمنتين', max(id), '2026-12-21T12:00:00Z', '2026-12-21T12:00:00Z' from master_medications"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-300", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-301", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let seen: std::sync::Arc<std::sync::Mutex<Vec<String>>> = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = std::sync::Arc::clone(&seen);
+    let _matcher =
+        laravel::http::client::fake().with("*chat/completions*", move |request: &laravel::http::client::Request| {
+            recorded.lock().expect("the record").push(
+                request.data()["messages"][1]["content"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+            );
+
+            json!({ "choices": [{ "message": { "content": "[]" } }] }).to_string()
+        });
+
+    app.post("/api/matches/run").acting_as(&user).await.assert_ok();
+
+    let sent = seen.lock().expect("the record").join("\n");
+    assert!(!sent.is_empty(), "the matcher was never asked");
+    assert!(
+        sent.contains("Augmentin"),
+        "the model was not told the curated name: {sent}"
+    );
+    assert!(
+        !sent.contains("\"medication_name\":\"اوجمنتين\""),
+        "the model was handed the raw spelling instead of the curated name: {sent}"
+    );
+}
+
 /// A model that says `[]` has decided there is no match, and nothing is stored.
 ///
 /// Red if Rust pairs on its own when the model declines: the whole point of moving the decision is

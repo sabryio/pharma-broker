@@ -1,3 +1,4 @@
+pub mod aliases;
 pub mod fingerprint;
 pub mod match_parser;
 pub mod pharma_parser;
