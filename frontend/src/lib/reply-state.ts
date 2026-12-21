@@ -29,7 +29,7 @@ export interface ReplyAddress {
  */
 export function replyState(
   row: ReplyAddress,
-  session: { configured: boolean; status: string },
+  session: { configured: boolean; status: string; reason?: string | null },
 ): ReplyState {
   const configured = session.configured
   const jid = row.participantJid?.trim() ?? ''
@@ -64,15 +64,48 @@ export function replyState(
   // is a different sentence from the one above because it needs a different thing from the reader -
   // the link exists, so re-linking it is not the fix; the session has to come back.
   if (session.status !== 'connected') {
+    const why = reasonWords(session.reason)
+
     return {
       possible: false,
       code: 'session_not_live',
       sentence:
         session.status === 'unreachable'
           ? 'The WhatsApp gateway did not answer, so nothing can be sent right now. This is not a setting to change: the gateway has to be running, and this button works once it answers.'
-          : `The WhatsApp session is ${session.status}, so nothing can be sent right now. This is not a setting to change: the session has to connect again, and this button works once it does.`,
+          : `The WhatsApp session is ${session.status}, so nothing can be sent right now. This is not a setting to change: the session has to connect again, and this button works once it does.${why}`,
     }
   }
 
   return { possible: true }
+}
+
+/**
+ * Why the gateway said the session dropped, in the reader's words.
+ *
+ * The gateway answers with a code (`logged_out`, `temp_banned`), and a code on screen is the thing
+ * this file exists to prevent. The list is the one `actions/session_events.rs` classifies server-side,
+ * so a reason this build has never seen is shown as the gateway's own word in quotes rather than
+ * dropped or guessed at - a shopkeeper quoting `re_pairing` to whoever installed the system is more
+ * use than a sentence that says "something went wrong".
+ */
+const REASONS: Record<string, string> = {
+  logged_out: 'the phone signed out of WhatsApp',
+  account_locked: 'the account is locked',
+  temp_banned: 'the account is temporarily banned',
+  credentials_expired: "the session's credentials expired",
+  client_outdated: 'the WhatsApp client is out of date',
+  connect_failed: 'the connection failed',
+  connection_lost: 'the connection dropped',
+}
+
+export function reasonWords(reason: string | null | undefined): string {
+  const code = reason?.trim()
+
+  if (!code) {
+    return ''
+  }
+
+  const words = REASONS[code] ?? `the gateway said "${code}"`
+
+  return ` The gateway said why: ${words}.`
 }

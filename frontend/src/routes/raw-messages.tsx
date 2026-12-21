@@ -67,12 +67,15 @@ export function RawMessages() {
   // given only the first, so a dropped session still offered replies.
   const whatsappConfigured = session.data?.whatsclaw_configured ?? false
   const whatsappStatus = session.data?.whatsclaw_status ?? 'unreachable'
+  // Why it dropped, when the gateway said. The server records it now; a refusal that cannot say why
+  // is the same defect one layer out.
+  const whatsappReason = session.data?.whatsclaw_reason ?? null
 
   // One object, memoised on the two fields: the reply handler depends on it, and a fresh object every
   // render would rebuild the handler on every render - the defect this whole batch started with.
   const whatsapp = useMemo(
-    () => ({ configured: whatsappConfigured, status: whatsappStatus }),
-    [whatsappConfigured, whatsappStatus],
+    () => ({ configured: whatsappConfigured, status: whatsappStatus, reason: whatsappReason }),
+    [whatsappConfigured, whatsappStatus, whatsappReason],
   )
 
   // Delete confirmation dialog state

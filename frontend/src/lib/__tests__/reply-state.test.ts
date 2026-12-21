@@ -96,3 +96,46 @@ describe('whether a message can be replied to', () => {
     expect(state.sentence).toContain('qr_pending')
   })
 })
+
+/**
+ * The refusal says why, when the gateway said why.
+ *
+ * The reason is stored now (`session_states`), so a sentence that says only "the session is
+ * disconnected" throws away the one fact that tells a shopkeeper whether to wait, to sign the phone
+ * back in, or to call whoever installed the system. Red if the reason stops reaching the sentence, and
+ * red if a code the app has never seen is dropped instead of quoted.
+ */
+describe('a session that dropped for a reason', () => {
+  const address = { participantJid: '201000000000@s.whatsapp.net' }
+
+  it('names the reason in words a shopkeeper reads', () => {
+    const state = replyState(address, { configured: true, status: 'disconnected', reason: 'logged_out' })
+
+    expect(state.possible).toBe(false)
+    if (state.possible) return
+
+    expect(state.code).toBe('session_not_live')
+    expect(state.sentence).toContain('the phone signed out of WhatsApp')
+    // The code itself is not the sentence; it is the fallback for codes we do not know.
+    expect(state.sentence).not.toContain('logged_out')
+  })
+
+  it('quotes a reason it has no words for rather than dropping it', () => {
+    const state = replyState(address, { configured: true, status: 'disconnected', reason: 're_pairing' })
+
+    expect(state.possible).toBe(false)
+    if (state.possible) return
+
+    expect(state.sentence).toContain('the gateway said "re_pairing"')
+  })
+
+  it('says nothing extra when the gateway gave no reason', () => {
+    const state = replyState(address, { configured: true, status: 'disconnected', reason: null })
+
+    expect(state.possible).toBe(false)
+    if (state.possible) return
+
+    expect(state.sentence).toContain('the session has to connect again')
+    expect(state.sentence).not.toContain('The gateway said why')
+  })
+})

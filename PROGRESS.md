@@ -153,8 +153,23 @@ webhook and the endpoint, red-proved by deleting the store call - the endpoint t
 `unreachable` where the event had said `disconnected`; and five cases in `tests/session_state.rs` for
 the rule itself, including the disagreement.
 
+The refusal now says why. `replyState` takes the reason the store holds and names it in the reader's
+words - `logged_out` becomes "the phone signed out of WhatsApp", and a code this build has never seen is
+quoted as the gateway's own word rather than dropped, because a shopkeeper repeating `re_pairing` to
+whoever installed the system is more use than "something went wrong". Three cases hold it, red-proved by
+emptying the reason before it reaches the sentence.
+
 Not done, and it is the second slice: `GET /api/stream` is the recovery path for events missed while
 the server was down, which is the one thing a webhook cannot do.
+
+Also not done, and waiting on a decision: nothing shows a dropped session outside the raw messages
+screen. The header holds the signed-in person and nothing else - on purpose, since the search box and
+the notification bell were removed for doing nothing - so there is no app-level notice to hang this on,
+and inventing a second mechanism beside the one that does not exist is the wrong way round. The shape
+that fits: one strip under the header in `DashboardLayout`, rendered only when the session is not live,
+reading the same `useSession` answer the header already reads, carrying the status, the reason in words
+and how long ago it was recorded. No button, because there is nothing to press - no screen links a
+session - and a button that cannot act is the thing the header's own comment says must not come back.
 
 ## Next, in order
 
