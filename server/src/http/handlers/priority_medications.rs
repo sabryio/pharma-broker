@@ -96,7 +96,10 @@ pub struct PriorityForm {
 
 /// Mark a medication as one this shop prioritises. A medication is prioritised once: marking it
 /// again answers 409 rather than writing a second row, and an unknown medication is 404.
-pub async fn store(Valid(form): Valid<PriorityForm>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(
+    user: Authenticated<crate::models::User>,
+    Valid(form): Valid<PriorityForm>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let master_exists = MasterMedication::query()
         .filter(MasterMedication::id.eq(form.master_medication_id))
         .exists()
@@ -147,6 +150,20 @@ pub async fn store(Valid(form): Valid<PriorityForm>) -> laravel::Result<Json<ser
         .first_or_fail()
         .await?;
 
+    // "From the beginning" is a fact about the decision and not a missing date, so the record says it
+    // in words rather than leaving an empty field that reads as "nobody knows".
+    crate::audit::record(
+        Some(user.id as i64),
+        "priority.added",
+        "master_medication",
+        id,
+        Some(match priority.active_from {
+            Some(from) => format!("prioritised from {from}"),
+            None => "prioritised from the beginning".to_owned(),
+        }),
+    )
+    .await;
+
     Ok(Json(json!({
         "id": priority.id,
         "master_medication_id": priority.master_medication_id,
@@ -155,13 +172,28 @@ pub async fn store(Valid(form): Valid<PriorityForm>) -> laravel::Result<Json<ser
 }
 
 /// Stop prioritising a medication. The row goes; the medication stays.
-pub async fn destroy(priority: PriorityMedication) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn destroy(
+    user: Authenticated<crate::models::User>,
+    priority: PriorityMedication,
+) -> laravel::Result<Json<serde_json::Value>> {
     let id = priority.id;
+    // The medication, not the priority row: the row is gone after this, and the medication is what a
+    // reader would look up.
+    let master_medication_id = priority.master_medication_id;
 
     PriorityMedication::query()
         .filter(PriorityMedication::id.eq(id))
         .delete()
         .await?;
+
+    crate::audit::record(
+        Some(user.id as i64),
+        "priority.removed",
+        "master_medication",
+        master_medication_id,
+        None,
+    )
+    .await;
 
     Ok(Json(json!({ "deleted": true })))
 }

@@ -19,12 +19,41 @@ pub async fn show(message: Message) -> Json<Message> {
 ///
 /// 409 when the reading already produced an offer or a request: those are the shop's work, and
 /// deleting the post under them would leave a row nobody can explain.
-pub async fn destroy(message: Message) -> laravel::Result<Json<serde_json::Value>> {
-    if message_is_load_bearing(message.id).await? {
+pub async fn destroy(
+    user: Authenticated<crate::models::User>,
+    message: Message,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let message_id = message.id;
+
+    if message_is_load_bearing(message_id).await? {
         laravel::abort!(409);
     }
 
+    // What went, in words that outlive the row: the gateway's own id, where it came from, and the
+    // first of what it said. A deletion recorded as "message.deleted id 812" is a record nobody can
+    // use a year later - the row is gone, and the id points at nothing.
+    let mut detail = format!("from {} ({})", message.chat, message.peer);
+
+    if let Some(external) = message.external_id.clone() {
+        detail.push_str(&format!(", gateway id {external}"));
+    }
+
+    if let Some(body) = message.body.as_deref() {
+        let excerpt: String = body.chars().take(120).collect();
+        let ellipsis = if body.chars().count() > 120 { "…" } else { "" };
+        detail.push_str(&format!(": \"{excerpt}{ellipsis}\""));
+    }
+
     message.delete().await?;
+
+    crate::audit::record(
+        Some(user.id as i64),
+        "message.deleted",
+        "message",
+        message_id,
+        Some(detail),
+    )
+    .await;
 
     Ok(Json(json!({ "deleted": true })))
 }

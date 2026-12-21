@@ -1086,6 +1086,207 @@ async fn a_curated_spelling_is_what_tells_the_matcher_two_posts_are_one_medicati
     );
 }
 
+/// Every decision a curator makes is on the record, with the words it was about.
+///
+/// Red if a mutation stops recording: the assertion names the action, the subject and the detail, so a
+/// record that appears with the wrong shape fails as loudly as one that is missing. The detail is the
+/// half that matters a year later - a rename says both names, an alias says the spelling, a new
+/// medication says what it is called - because the rows themselves can be renamed or deleted later and
+/// an id alone then points at nothing.
+#[laravel::test]
+async fn the_curation_mutations_are_recorded_with_the_words_they_were_about(app: Application) {
+    let user = signed_in().await;
+
+    let created = app
+        .post("/api/medications")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .body(json!({ "name": "Augmentin", "form": "tablet" }).to_string())
+        .await
+        .assert_ok()
+        .json();
+    let master = created["id"].as_i64().expect("an id");
+
+    app.patch(format!("/api/medications/{master}"))
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .body(json!({ "name": "Augmentin 1g", "form": "tablet" }).to_string())
+        .await
+        .assert_ok();
+
+    app.post("/api/medications/aliases")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .body(json!({ "alias": "اوجمنتين", "master_medication_id": master }).to_string())
+        .await
+        .assert_ok();
+
+    let recorded = audit_rows().await;
+    assert_eq!(
+        recorded,
+        vec![
+            (
+                "medication.created".to_owned(),
+                "master_medication".to_owned(),
+                master,
+                Some("Augmentin".to_owned())
+            ),
+            (
+                "medication.renamed".to_owned(),
+                "master_medication".to_owned(),
+                master,
+                Some("Augmentin → Augmentin 1g".to_owned())
+            ),
+            (
+                "medication.alias_added".to_owned(),
+                "master_medication".to_owned(),
+                master,
+                Some("اوجمنتين".to_owned())
+            ),
+        ],
+        "the curation decisions are not on the record"
+    );
+}
+
+/// Prioritising and un-prioritising a medication are decisions, and a deleted message says what went.
+///
+/// Red if either mutation stops recording. The message's record is the one that has to carry more than
+/// an id: the row is gone afterwards, so the detail names the chat, the gateway's id and the first of
+/// what it said - otherwise the record points at nothing.
+#[laravel::test]
+async fn the_priority_and_message_mutations_are_recorded_and_a_deleted_message_says_what_went(app: Application) {
+    let user = signed_in().await;
+
+    let created = app
+        .post("/api/medications")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .body(json!({ "name": "لوسك", "form": "tablet" }).to_string())
+        .await
+        .assert_ok()
+        .json();
+    let master = created["id"].as_i64().expect("an id");
+
+    let priority = app
+        .post("/api/priority-medications")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .body(json!({ "master_medication_id": master }).to_string())
+        .await
+        .assert_ok()
+        .json();
+    let priority_id = priority["id"].as_i64().expect("an id");
+
+    app.delete(format!("/api/priority-medications/{priority_id}"))
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    // A message with no reading behind it, so the delete is allowed rather than refused with 409.
+    let message_id = {
+        let _reads = model_reads(&[(
+            "متوفر",
+            json!({ "kind": "offer", "medication_name": "لوسك", "confidence": 80 }),
+        )]);
+        let body = delivery("wamid-900", "متوفر لوسك 20 علبه");
+
+        app.post("/webhooks/whatsclaw")
+            .header("content-type", "application/json")
+            .header("x-whatsclaw-signature", signature(SECRET, &body))
+            .header("x-whatsclaw-timestamp", timestamp_now())
+            .body(body)
+            .await
+            .assert_status(202);
+
+        wait_for_count("messages", 1).await;
+
+        laravel::db::transaction(async |tx| {
+            use laravel::db::AssertSqlSafe;
+
+            let rows = tx
+                .query(AssertSqlSafe("select max(id) as id from messages".to_owned()))
+                .select()
+                .await?;
+
+            Ok(rows
+                .first()
+                .map(|row| row.try_get::<i64>("id"))
+                .transpose()?
+                .unwrap_or(0))
+        })
+        .await
+        .unwrap()
+    };
+
+    app.delete(format!("/api/messages/{message_id}"))
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    let recorded = audit_rows().await;
+    let actions: Vec<&str> = recorded.iter().map(|(action, _, _, _)| action.as_str()).collect();
+    assert!(
+        actions.contains(&"priority.added"),
+        "prioritising was not recorded: {actions:?}"
+    );
+    assert!(
+        actions.contains(&"priority.removed"),
+        "un-prioritising was not recorded: {actions:?}"
+    );
+
+    let added = recorded
+        .iter()
+        .find(|(action, _, _, _)| action == "priority.added")
+        .expect("the priority record");
+    assert_eq!(added.3.as_deref(), Some("prioritised from the beginning"));
+
+    let deleted = recorded
+        .iter()
+        .find(|(action, _, _, _)| action == "message.deleted")
+        .expect("the message record");
+    assert_eq!(deleted.1, "message");
+    assert_eq!(deleted.2, message_id);
+
+    let detail = deleted.3.as_deref().unwrap_or_default();
+    assert!(
+        detail.contains("wamid-900"),
+        "the record does not name the gateway's id: {detail}"
+    );
+    assert!(
+        detail.contains("لوسك"),
+        "the record does not carry what the message said: {detail}"
+    );
+}
+
+/// The audit rows, oldest first, as (action, subject_type, subject_id, detail).
+async fn audit_rows() -> Vec<(String, String, i64, Option<String>)> {
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        let rows = tx
+            .query(AssertSqlSafe(
+                "select action, subject_type, subject_id, detail from audit_events order by id".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        let mut out = Vec::new();
+
+        for row in rows.iter() {
+            out.push((
+                row.try_get::<String>("action")?,
+                row.try_get::<String>("subject_type")?,
+                row.try_get::<i64>("subject_id")?,
+                row.try_get::<Option<String>>("detail")?,
+            ));
+        }
+
+        Ok(out)
+    })
+    .await
+    .unwrap()
+}
+
 /// A model that says `[]` has decided there is no match, and nothing is stored.
 ///
 /// Red if Rust pairs on its own when the model declines: the whole point of moving the decision is

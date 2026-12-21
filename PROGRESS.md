@@ -110,9 +110,16 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 6. **Weights** - table plus procedures. Done means: the matching score reads stored weights.
 7. **Matches** - matching procedures over offers/requests, match reviews, confirm/reject. Done means:
    the matches page and the review queue work on real matches.
-8. **Supervision and audit** - the table, the recording and the feed are done (slice 2j). Remaining:
-   the other mutations record too (curation: rename, alias add and remove, merge; priority add and
-   remove; message delete), and the legacy `/supervision` page either reads this feed or goes.
+8. **Supervision and audit** - done (2026-12-21). The table, the recording and the feed were slice 2j;
+   the remaining mutations now record too: `POST /medications` (`medication.created`), `PATCH
+   /medications/{id}` (`medication.renamed`, carrying both names), `POST /medications/aliases`
+   (`medication.alias_added`, carrying the spelling), `POST /priority-medications` (`priority.added`,
+   saying whether it is dated or from the beginning), `DELETE /priority-medications/{id}`
+   (`priority.removed`) and `DELETE /messages/{id}` (`message.deleted`, carrying the chat, the
+   gateway's id and the first of what it said, because the row is gone afterwards and an id alone
+   points at nothing). The `/supervision` page reads this feed, which is the "or goes" branch of the
+   line. Corrected while doing it: this item used to name an alias *removal* and a *merge* among the
+   mutations; neither exists as a route, so neither was built to match the sentence.
 9. **Dashboard stats** - one stats procedure behind `getStats`, then the dashboard's counters.
 10. **API auth and serving** - the decision about how the SPA is served, session guard on `/api/*`,
     and the login screen the SPA uses. Done means: an unauthenticated request to `/api/*` is refused.

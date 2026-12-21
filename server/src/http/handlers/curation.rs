@@ -49,12 +49,27 @@ pub struct MasterForm {
     pub form: Option<String>,
 }
 
-pub async fn store_master(Valid(form): Valid<MasterForm>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store_master(
+    user: Authenticated<crate::models::User>,
+    Valid(form): Valid<MasterForm>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let master = create!(MasterMedication {
         name: &form.name,
         form: form.form.clone(),
     })
     .await?;
+
+    // A medication added to the catalogue is a decision about what the shop's data means, so it is
+    // recorded with the name rather than only the id: the row it created can be renamed or deleted
+    // later, and "medication.created id 41" would not say what was created.
+    crate::audit::record(
+        Some(user.id as i64),
+        "medication.created",
+        "master_medication",
+        master.id,
+        Some(master.name.clone()),
+    )
+    .await;
 
     Ok(Json(json!({ "id": master.id, "name": master.name })))
 }
@@ -66,10 +81,14 @@ pub async fn store_master(Valid(form): Valid<MasterForm>) -> laravel::Result<Jso
 /// medications is refused rather than merged - the name another master already carries answers 409,
 /// and so does a spelling attached to a different master.
 pub async fn rename_master(
+    user: Authenticated<crate::models::User>,
     master: MasterMedication,
     Valid(form): Valid<MasterForm>,
 ) -> laravel::Result<Json<serde_json::Value>> {
     let name = form.name.trim();
+    // What it was called before the change, read before the write: a record that says "renamed" and
+    // not what to what explains nothing a year later.
+    let previous = master.name.clone();
 
     if name.is_empty() {
         laravel::abort!(422);
@@ -120,6 +139,21 @@ pub async fn rename_master(
 
     let renamed = MasterMedication::find_or_fail(id).await?;
 
+    let mut detail = format!("{} → {}", previous, renamed.name);
+
+    if previous == renamed.name {
+        detail = format!("{} (form changed)", renamed.name);
+    }
+
+    crate::audit::record(
+        Some(user.id as i64),
+        "medication.renamed",
+        "master_medication",
+        id,
+        Some(detail),
+    )
+    .await;
+
     Ok(Json(json!({
         "id": renamed.id,
         "name": renamed.name,
@@ -139,7 +173,10 @@ pub struct AliasForm {
 
 /// Attach a spelling to a master. An alias belongs to exactly one master, so a spelling already
 /// claimed answers 409 rather than moving the word under a different medication.
-pub async fn store_alias(Valid(form): Valid<AliasForm>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store_alias(
+    user: Authenticated<crate::models::User>,
+    Valid(form): Valid<AliasForm>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let taken = MedicationAlias::query()
         .filter(MedicationAlias::alias.eq(&form.alias))
         .exists()
@@ -163,6 +200,17 @@ pub async fn store_alias(Valid(form): Valid<AliasForm>) -> laravel::Result<Json<
         master_medication_id: form.master_medication_id,
     })
     .await?;
+
+    // The spelling is the decision: it is what the matcher will read, so the record carries the words
+    // rather than the alias row's id.
+    crate::audit::record(
+        Some(user.id as i64),
+        "medication.alias_added",
+        "master_medication",
+        form.master_medication_id,
+        Some(alias.alias.clone()),
+    )
+    .await;
 
     Ok(Json(json!({ "id": alias.id, "alias": alias.alias })))
 }
