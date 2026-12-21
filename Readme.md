@@ -81,6 +81,16 @@ Every screen below is a real capture of this tree: the SPA built with `npm run b
 `vite preview`, signed in, against the demo database (`cargo run -- db:seed demo`) with 5 offers, 6
 requests and 11 messages. The app's own palette is dark, so the screenshots are dark. The interface is
 English and left to right; the shop's data is Arabic and renders right to left inside its own cells.
+The screenshots were taken on 21 December 2026 from commit a507bd1, and the audit and supervision
+captures show the empty state because the demo seeder deliberately seeds no decisions: that feed is
+what people decided, and a seeded decision would be a record of something that never happened.
+
+### Sign in
+
+![Sign in: one card, the shop's name and the two fields](docs/screenshots/login.jpg)
+
+The server renders this page, not the SPA, and it owns the session cookie. The app's own client sends
+a 401 to `/login?next=` so a session that expires mid-screen lands back where it was.
 
 ### Dashboard
 

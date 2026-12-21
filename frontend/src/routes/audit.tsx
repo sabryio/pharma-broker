@@ -55,7 +55,7 @@ function Audit() {
 
         {events && events.length === 0 && (
           <div className="rounded-lg border border-border bg-card p-8 text-center text-muted-foreground">
-            Nothing recorded yet. Confirming or rejecting a match writes the first line here.
+            Nothing recorded yet. Adding, renaming or prioritising a medication, or reviewing a match, writes the first line here.
           </div>
         )}
 

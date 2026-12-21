@@ -94,7 +94,7 @@ function Supervision() {
 
           {decisions && decisions.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Nothing has been decided yet. Confirming or rejecting a match writes the first line here.
+              Nothing has been decided yet. Adding, renaming or prioritising a medication, or reviewing a match, writes the first line here.
             </p>
           )}
 

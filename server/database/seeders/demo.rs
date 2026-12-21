@@ -3,9 +3,13 @@
 //! Run it explicitly: `cargo run -- db:seed demo`. It is not the default seeder, and it writes into
 //! whatever database `DATABASE_URL` names, so it is for a development database only. Every row here
 //! is data a pharmacy could plausibly have: two medications with the spellings they arrive as,
-//! eleven posts, one pairing already confirmed with a note, and enough active offers and requests
-//! that running the matcher leaves several pairings for a person to decide. Two priorities, one
-//! dated and one that says it was always one.
+//! eleven posts, and enough active offers and requests that running the matcher leaves several
+//! pairings for a person to decide. Two priorities, one dated and one that says it was always one.
+//!
+//! No pairings and no decisions are seeded, which this doc claimed for a while and did not do: a
+//! seeded match would make the matches, review queue, supervision and audit screens look populated
+//! before anyone had decided anything, and the audit feed's whole point is that it holds decisions
+//! people made. Running the matcher is what fills them, from the matches page.
 use laravel::db::AssertSqlSafe;
 use laravel::db::seeder;
 use laravel::db::transaction;
