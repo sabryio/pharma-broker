@@ -330,11 +330,20 @@ session - and a button that cannot act is the thing the header's own comment say
 - Promoting a spelling to be a master's canonical name in one click: rename covers it by typing, so
   this is convenience, not a gap. It needs a decision first - whether the spelling it came from stays
   as an alias or is removed as redundant.
-- Quantity in the score: the weights table scores the medication and the price, not the quantity,
-  because a quantity arrives as text ("20 علبه") and parsing it is its own problem. A factor for it
-  belongs here once quantities are numbers.
-- A weights screen: the two routes exist and the contract covers them, but nothing renders them yet.
-  It belongs with analytics rather than the matching page.
+- ~~Quantity in the score: the weights table scores the medication and the price, not the quantity.~~
+  Checked on 21 December, and there is no weights table to score anything - see the next line. What
+  decides a pairing now is the model: `services/match_parser.rs` posts the two posts and asks which
+  pair, and stores the reason it gave. The question survives in a different shape, because the model
+  already reads the raw text and "20 علبه" is in it: if quantity should move a pairing, the way in is
+  to ask the model for it and store what it says, not to add a factor to a table that does not exist.
+  The part that stays true is that nothing parses a quantity into a number, so nothing can count or
+  compare one.
+- ~~A weights screen: the two routes exist and the contract covers them, but nothing renders them
+  yet.~~ Checked on 21 December: the routes do not exist either. There is no weights handler in
+  `server/src/routes/api.rs` and no `weights.rs` anywhere in the tree, so this is not "nothing renders
+  them yet" - it is not built, and there is nothing to render. If a weights screen ever comes back it
+  belongs with analytics rather than the matching page, and it would be a decision about where the
+  numbers come from now that the model decides, not a screen over an existing table.
 - **Decided, 17 December: English throughout for now.** Sabry's ruling, in his words: خليه كله انجليزي
   دلوقتي. So there is no strings layer to build. Arabic drug names, Arabic message text and Arabic
   data stay Arabic - the ruling is about UI words, not data - and the login page moves to English
@@ -360,21 +369,23 @@ session - and a button that cannot act is the thing the header's own comment say
   JSX labels ("Matches", "Groups", "Confirm") that the same count picks up separately. The heaviest
   files are the legacy debug-recordings screens (49, 40, 37 and 15 occurrences), then supervision
   (30 and 17), then the rewritten pages.
-  The literals are the easy half. Seven places render a server value straight to the screen with no
+  The literals are the easy half. ~~Seven places render a server value straight to the screen with no
   words around it - `{match.status}`, `{group.kind}`, `{filters.status}`, `{item.status}` twice,
-  `{step.status}` and `{data.last_success.source}` - so "pending" reaches a pharmacist as a code word.
-  Those are not literals and no count of literals finds them: the layer needs a mapping from enum
-  value to translated label per enum (match status, offer and request status, reading source, chat
-  kind, message state), not a lookup by string. A half-translated screen reads as broken rather than
-  as not-yet-done, so this is one decision and one migration, not a patch per row.
+  `{step.status}` and `{data.last_success.source}`.~~ Checked on 21 December: all seven are gone from
+  `frontend/src`. What remains is two places that put a status inside an English sentence -
+  `lib/reply-state.ts:75` and `lib/session-notice.ts:98`, "The WhatsApp session is disconnected, so
+  nothing can be sent" - and those read as words rather than as codes, so they are not the same defect
+  and do not need fixing in English. They would still need the mapping if the UI ever moved to Arabic,
+  which is the only thing this line is now counting.
 - Urgency itself, if the shop wants an Urgent column back: nothing computes it, which is why the column
   is gone rather than empty. The same is true of a participant and group column on those rows - the
   message behind an offer knows its chat, but the offer row does not carry it yet.
-- A smaller tree to hand over: `assets/` is 21 MB of 34 marketing PNGs (largest
-  `egyptian_pharmacy_interior.png` 1.2 MB, `nile_pharma_network.png` 1.0 MB, `hero_banner.png` 856 KB),
-  and with history `.git` is 30 MB, which is why a full bundle is 25 MB and cannot be attached. Not a
-  blocker and not this slice's job: either the images leave the tree or the handover is a shallow
-  bundle of `develop`.
+- A smaller tree to hand over. ~~`assets/` is 21 MB of 34 marketing PNGs, and with history `.git` is
+  30 MB.~~ Checked on 21 December: the images left the tree in `d47a680` ("chore(assets): remove the
+  old tree's marketing images"), and `assets/` is now 408 KB holding `logo.png` alone. The history
+  still carries them - `.git` is 41 MB, pack 25.84 MiB - so the conclusion did not change, its cause
+  moved: a full bundle is still ~25 MB and still cannot be attached, and the answer is still a shallow
+  bundle of `develop` rather than anything left to delete.
 
 ## Next command
 
