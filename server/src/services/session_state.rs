@@ -95,22 +95,24 @@ pub async fn stored() -> laravel::Result<Option<SessionState>> {
 /// `source = probe` and the old reason dropped, because a reason for a status that no longer holds
 /// explains nothing.
 ///
-/// Three things it deliberately does not do. A probe that failed is not evidence of anything and
+/// Four things it deliberately does not do. A probe that failed is not evidence of anything and
 /// writes nothing. A probe that agrees writes nothing, so a screen polling every thirty seconds does
 /// not turn the record into a log of probes - that is the version of this rule that quietly reverts to
-/// what the original ruling was against. And staleness is not a condition: a minute-old fact a probe
-/// contradicts is still wrong, and a six-hour-old fact a probe agrees with needs no correction.
+/// what the original ruling was against. Staleness is not a condition: a minute-old fact a probe
+/// contradicts is still wrong, and a six-hour-old fact a probe agrees with needs no correction. And
+/// with nothing stored there is nothing to correct: a correction needs a row to correct, so an empty
+/// store returns `None` here rather than a status the caller could write against a session id it does
+/// not have. That refusal belongs in the rule and not only in the caller, because "the caller happens
+/// not to do that today" is true until somebody changes the caller.
 pub fn correction(stored: Option<&Held>, probed: Option<&str>) -> Option<String> {
+    let state = stored?;
     let probed = probed?.trim();
 
-    if probed.is_empty() {
+    if probed.is_empty() || state.status == probed {
         return None;
     }
 
-    match stored {
-        Some(state) if state.status == probed => None,
-        _ => Some(probed.to_owned()),
-    }
+    Some(probed.to_owned())
 }
 
 /// The answer for a screen: the probe's present, the store's reason and age.

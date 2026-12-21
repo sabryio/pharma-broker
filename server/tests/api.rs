@@ -761,6 +761,36 @@ async fn the_session_answer_carries_the_gateways_own_status(app: Application) {
     response.assert_json_path("whatsclaw_status", "unreachable");
 }
 
+/// A probe with nothing stored answers the screen and writes nothing.
+///
+/// The correction rule needs a row to correct. Without that, the handler's branch had no session id to
+/// key on and fell back to the empty string, so a screen that asked before any event had arrived left a
+/// row whose `session_id` is "" - a fact no event can ever match, that no screen can find, and that the
+/// next real event would not overwrite because it keys on its own id. Red before the rule refused: this
+/// case counts one row, keyed on nothing.
+#[laravel::test]
+async fn a_probe_with_nothing_stored_writes_no_row(app: Application) {
+    let _gateway = laravel::http::client::fake().with(
+        "*api/status*",
+        json!({ "session_id": "sess_9", "status": "connected", "phone": "+201000000000" }),
+    );
+
+    let user = signed_in().await;
+    let body = app.get("/api/session").acting_as(&user).await.assert_ok().json();
+
+    // The screen still gets the answer: the probe is the present whether or not anything is stored.
+    assert_eq!(body["whatsclaw_status"], "connected");
+    assert_eq!(body["whatsclaw_source"], "probe");
+
+    let rows: u64 = laravel::db::table("session_states").count().await.unwrap();
+    let stored: Option<String> = laravel::db::table("session_states").value("session_id").await.unwrap();
+
+    assert_eq!(
+        rows, 0,
+        "a probe with nothing stored wrote a row to correct, keyed on {stored:?}"
+    );
+}
+
 /// A created row's timestamp reaches the browser with its zone on it.
 ///
 /// What this pins is the wire, not the write, and the difference is worth stating. SQLite stores these

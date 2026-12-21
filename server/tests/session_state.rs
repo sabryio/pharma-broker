@@ -119,7 +119,14 @@ async fn a_probe_that_failed_writes_nothing(_app: Application) {
 }
 
 /// With nothing stored there is no row to correct, and nothing invents one.
+///
+/// This case was written the other way round first, asserting the status came back so the caller could
+/// record it, and that was the hole the rule was supposed to close: the caller has no session id in
+/// that branch, so the row it would have written is keyed on the empty string - a fact that no event
+/// can ever match and no screen can ever find. The rule refuses instead. The caller keeps its own
+/// narrow shape, and the guarantee does not depend on the caller keeping it.
 #[laravel::test]
-async fn nothing_stored_is_not_corrected_into_existence(_app: Application) {
-    assert_eq!(correction(None, Some("connected")), Some("connected".to_owned()));
+async fn nothing_stored_is_refused_rather_than_created(_app: Application) {
+    assert_eq!(correction(None, Some("connected")), None);
+    assert_eq!(correction(None, Some("disconnected")), None);
 }

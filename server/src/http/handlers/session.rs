@@ -32,16 +32,17 @@ pub async fn show(
             None
         });
 
-        let session_id = stored
-            .as_ref()
-            .map(|state| state.session_id.clone())
-            .unwrap_or_default();
+        let session_id = stored.as_ref().map(|state| state.session_id.clone());
         let held = stored.map(crate::services::session_state::Held::from);
 
         // Newer evidence corrects the record, and only newer evidence: a probe that failed says
-        // nothing, and a probe that agrees would only turn the row into a log of probes.
-        if let Some(status) = crate::services::session_state::correction(held.as_ref(), probed.as_deref())
-            && let Err(error) = crate::services::session_state::record(&session_id, &status, None, "probe").await
+        // nothing, a probe that agrees would only turn the row into a log of probes, and with nothing
+        // stored there is no row to correct. The rule refuses all three; matching on the session id as
+        // well means no path here can write a row keyed on an id this branch does not have.
+        if let (Some(status), Some(session_id)) = (
+            crate::services::session_state::correction(held.as_ref(), probed.as_deref()),
+            session_id,
+        ) && let Err(error) = crate::services::session_state::record(&session_id, &status, None, "probe").await
         {
             tracing::error!(%error, "the session state could not be corrected after a probe");
         }
