@@ -111,6 +111,14 @@ or a request skipped chats without a name, so the row read "seen in " and stoppe
 travels as an empty string and the two screens render it through `groupLabel`, the same helper the raw
 messages table already used.
 
+A group nobody named sorts last on that row now rather than first. The list is ordered by name and an
+empty name sorts before Arabic, so the row that knew least about itself sat at the top of the offers
+list - the position a reader treats as the most important. `order by (coalesce(c.name, '') = ''), c.name`
+puts it at the bottom, and `an_unnamed_group_sorts_after_a_named_one_on_the_same_post` holds it, red-
+proved by taking the expression out: the list came back `["","صيدليات الجيزة"]` before and
+`["صيدليات الجيزة",""]` after. The groups page needed nothing - it orders by id, newest first, which is
+a different question - and `groups_for` was the only place ordering by a chat's name.
+
 `docs/screenshots/offers-unnamed-group.jpg` is the picture: a delivery signed and posted to the running
 app, with an empty group name, read into an offer by the stand-in model, and the top row reading
 `seen in Unknown group` beside rows that carry the real name. The 19 December capture this replaced was

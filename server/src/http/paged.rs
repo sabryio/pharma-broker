@@ -126,7 +126,7 @@ pub async fn groups_for(table: &str, ids: &[i64]) -> laravel::Result<std::collec
          join messages m on m.id = p.message_id or m.reading_message_id = p.message_id \
          join chats c on c.id = m.chat_id \
          where p.id in ({placeholders}) \
-         order by c.name"
+         order by (coalesce(c.name, '') = ''), c.name"
     );
 
     let rows = laravel::db::transaction(async |tx| {

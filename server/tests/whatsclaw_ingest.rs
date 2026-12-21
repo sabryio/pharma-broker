@@ -2950,6 +2950,71 @@ async fn an_unnamed_group_still_appears_behind_the_post_it_carried(app: Applicat
     assert_eq!(groups[0].as_str(), Some(""), "{groups:?}");
 }
 
+/// A post seen in two groups lists the named one first.
+///
+/// The list is ordered by name, and an empty name sorts before Arabic - so before this, the one group
+/// nobody had named came first, in the position a reader treats as the most important. A group whose
+/// name is unknown goes last: the row that knows least about itself should not be at the top of a list.
+///
+/// The fixture is written directly because the matcher is what joins two messages into one post, and
+/// what this case is about is the ordering of the answer, not how the post came to be seen twice.
+#[laravel::test]
+async fn an_unnamed_group_sorts_after_a_named_one_on_the_same_post(app: Application) {
+    use laravel::db::AssertSqlSafe;
+
+    let user = signed_in().await;
+
+    laravel::db::transaction(async |tx| {
+        tx.query(AssertSqlSafe(
+            "insert into chats (id, jid, kind, name, created_at, updated_at) values \
+             (901, '120363000000000901@g.us', 'group', 'صيدليات الجيزة', '2026-12-21 10:00:00', '2026-12-21 10:00:00'), \
+             (902, '120363000000000902@g.us', 'group', null, '2026-12-21 10:00:00', '2026-12-21 10:00:00')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        tx.query(AssertSqlSafe(
+            "insert into messages (id, external_id, direction, peer, chat, kind, body, chat_id, created_at, updated_at) values \
+             (901, 'wamid-named', 'inbound', '120363000000000901@g.us', 'group', 'text', 'متوفر اوجمنتين', 901, '2026-12-21 10:00:00', '2026-12-21 10:00:00'), \
+             (902, 'wamid-unnamed', 'inbound', '120363000000000902@g.us', 'group', 'text', 'متوفر اوجمنتين', 902, '2026-12-21 10:00:00', '2026-12-21 10:00:00')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        // One offer, seen in both: the second message is the same post, reached through the reading.
+        tx.query(AssertSqlSafe(
+            "insert into offers (id, message_id, medication_name, status, confidence, created_at, updated_at) values \
+             (901, 901, 'اوجمنتين', 'active', 90, '2026-12-21 10:00:00', '2026-12-21 10:00:00')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        tx.query(AssertSqlSafe("update messages set reading_message_id = 901 where id = 902".to_owned()))
+            .statement()
+            .await?;
+
+        Ok(())
+    })
+    .await
+    .expect("the fixture");
+
+    let listed = app.get("/api/offers").acting_as(&user).await.assert_ok().json();
+    let row = listed["data"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["id"].as_i64() == Some(901)))
+        .expect("the offer the fixture wrote");
+
+    assert_eq!(
+        row["groups"],
+        serde_json::json!(["صيدليات الجيزة", ""]),
+        "the unnamed group is not last: {}",
+        row["groups"]
+    );
+}
+
 /// A group the provider could not name at first gets the name it sends later.
 ///
 /// The first message from a group often arrives with `group_name: ""` because the gateway has not
