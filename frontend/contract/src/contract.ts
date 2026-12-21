@@ -511,7 +511,10 @@ export const contract = {
   stats: {
     get: oc
       .meta(openapi({ method: 'GET', path: '/api/stats' }))
-      .input(z.object({}))
+      // The zone the chart's days are counted in. The server defaults to UTC when it is absent, which
+      // is why the app always sends one: a Cairo shop's evening posts would otherwise land on
+      // tomorrow's bar.
+      .input(z.object({ tz: z.string().optional() }))
       .output(Stats),
   },
   auditEvents: {

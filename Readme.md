@@ -108,6 +108,11 @@ for a person, and how many of the stored messages have not been read.
 
 ![Offers: five offers with their medication and status](docs/screenshots/offers.jpg)
 
+The "Why" column in this capture holds the same sentence on every row, and that is the stand-in
+speaking, not the product: the reasons are the configured model's words, and this capture was taken
+with a stand-in on `127.0.0.1` because no model is reachable from the box it was taken on. Everything
+else on the screen - the run, the pairings, the statuses - is real.
+
 The sell side. Each row is a post the model read as an offer, with the medication as it was spelled
 and the groups it was seen in. "see the pairs" opens the matches this offer takes part in.
 

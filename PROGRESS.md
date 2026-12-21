@@ -120,7 +120,18 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    points at nothing). The `/supervision` page reads this feed, which is the "or goes" branch of the
    line. Corrected while doing it: this item used to name an alias *removal* and a *merge* among the
    mutations; neither exists as a route, so neither was built to match the sentence.
-9. **Dashboard stats** - one stats procedure behind `getStats`, then the dashboard's counters.
+9. **Dashboard stats** - done (2026-12-21). One procedure behind `GET /api/stats` returns every count
+   the cards print in a single statement (`server/src/http/handlers/stats.rs`), plus the fourteen-day
+   series the chart draws, bucketed by calendar day in the zone the caller names rather than by a SQL
+   date function that would be SQLite-only or Postgres-only. Two cases hold it:
+   `the_stats_route_counts_what_the_lists_hold` (an empty shop answers zeros, a medication created
+   appears in the count) and `the_dashboard_series_covers_fourteen_days_in_the_zone_it_is_given`
+   (fourteen buckets, ascending, the last one today in Cairo, every bucket present rather than missing).
+   Closed with one gap found and fixed while verifying: the contract's input was `z.object({})`, so
+   the app could never send the zone the server was waiting for and every shop's chart was bucketed in
+   UTC - a Cairo evening's posts on tomorrow's bar. `useStats` now sends the browser's zone through
+   `shopZone()`, which falls back to UTC when the browser will not say, and that fallback has its own
+   case.
 10. **API auth and serving** - done (2026-12-21). The decision: the SPA is a separate build served by
     Vite (`npm run dev` on :3000, or `vite preview` on :4173), which proxies `/api`, `/login` and
     `/logout` to the server; the server owns the session cookie, renders `/login` itself, and the
@@ -135,8 +146,9 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
     now refuses `serve` with a sentence naming the directory, the variable and the shape, prints the
     host it will answer for, and leaves every other command alone so `key:generate` and `migrate` can
     still be run from wherever the problem was noticed.
-11. **Frontend type debt** - the pre-existing `tsc` errors in the matches and review-queue components,
-    closed by the matches module.
+11. **Frontend type debt** - closed (2026-12-21), verified rather than worked: `tsc --noEmit` is clean
+    on this tree, so the errors this line was about were closed by the matches module as it says, and
+    the line was stale rather than open.
 
 ## Closed, with what it was
 
