@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppSidebar } from './app-sidebar'
-import { Bell, Search, User } from 'lucide-react'
+import { User } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSession } from '@/hooks/use-session'
 
@@ -28,22 +28,17 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   )
 }
 
-interface HeaderAction {
-  id: string
-  icon: React.ComponentType<{ className?: string }>
-  hasBadge?: boolean
-  onClick?: () => void
-}
-
+/**
+ * The header holds the signed-in person and nothing else.
+ *
+ * It used to hold a search box and a notification bell as well. Neither did anything: the box had no
+ * state and no handler, and the bell was a button with a permanent amber dot on it and no handler at
+ * all. A control that looks like a feature and does nothing is worse than a missing one, because the
+ * person using it concludes the app is broken rather than that the feature is not built yet. Both are
+ * gone until there is something behind them - a server-side search for the box, a notifications
+ * source for the bell - and the record of why is in the commit that removed them.
+ */
 export function DashboardHeader() {
-  const headerActions: HeaderAction[] = [
-    {
-      id: 'notifications',
-      icon: Bell,
-      hasBadge: true,
-    },
-  ]
-
   const session = useSession()
 
   // The name the server holds for the session, or the address it was signed in with. A constant here
@@ -58,52 +53,9 @@ export function DashboardHeader() {
   }
 
   return (
-    <header className="shrink-0 h-16 border-b border-border bg-background/80 backdrop-blur-sm flex items-center justify-between px-6 sticky top-0 z-10">
-      <SearchBox />
-
-      <div className="flex items-center gap-4">
-        {headerActions.map((action) => (
-          <HeaderActionButton key={action.id} {...action} />
-        ))}
-
-        <UserBlock {...userProfile} />
-      </div>
+    <header className="shrink-0 h-16 border-b border-border bg-background/80 backdrop-blur-sm flex items-center justify-end px-6 sticky top-0 z-10">
+      <UserBlock {...userProfile} />
     </header>
-  )
-}
-
-function SearchBox() {
-  return (
-    <div className="relative">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-      <input
-        type="text"
-        placeholder="Search medications, offers, requests..."
-        className="w-80 h-10 pl-10 pr-4 rounded-lg bg-secondary/50 border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-teal/30 focus:border-teal/50 transition-all"
-      />
-    </div>
-  )
-}
-
-function HeaderActionButton({
-  icon: Icon,
-  hasBadge,
-  onClick,
-}: {
-  icon: React.ComponentType<{ className?: string }>
-  hasBadge?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="relative p-2 rounded-lg hover:bg-secondary/50 transition-colors"
-    >
-      <Icon className="w-5 h-5 text-muted-foreground" />
-      {hasBadge && (
-        <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-amber" />
-      )}
-    </button>
   )
 }
 

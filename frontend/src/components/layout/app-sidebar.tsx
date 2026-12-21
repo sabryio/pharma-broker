@@ -4,8 +4,6 @@ import {
   Bot,
   Activity,
   ArrowRightLeft,
-  Brain,
-  Bug,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -25,7 +23,6 @@ const navItems = [
   { title: 'Offers', icon: FileText, path: '/offers' },
   { title: 'Requests', icon: ArrowRightLeft, path: '/requests' },
   { title: 'Raw Messages', icon: MessageSquareText, path: '/raw-messages' },
-  { title: 'AI Parsing', icon: Brain, path: '/parsing-review' },
   { title: 'Review Queue', icon: ClipboardCheck, path: '/review-queue' },
   { title: 'AI Supervision', icon: Bot, path: '/supervision' },
   { title: 'AI Health', icon: Activity, path: '/ai-health' },
@@ -33,7 +30,6 @@ const navItems = [
   { title: 'Groups', icon: Users, path: '/groups' },
   { title: 'Priority Meds', icon: Flame, path: '/priority-medications' },
   { title: 'Audit', icon: ClipboardList, path: '/audit' },
-  { title: 'Debug', icon: Bug, path: '/debug-recordings' },
 ]
 
 export function AppSidebar() {
