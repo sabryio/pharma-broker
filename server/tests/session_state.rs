@@ -5,7 +5,7 @@
 
 use laravel::Application;
 
-use app::services::session_state::{Held, resolve};
+use app::services::session_state::{Held, correction, resolve};
 
 fn held(status: &str, reason: Option<&str>, source: &str) -> Held {
     Held {
@@ -81,4 +81,45 @@ async fn a_probe_with_nothing_stored_is_the_answer_on_its_own(_app: Application)
 
     assert_eq!(fact.status, "qr_pending");
     assert_eq!(fact.source, "probe");
+}
+
+/// Newer evidence corrects the record; nothing else does.
+///
+/// The original ruling was "a probe does not write", and it was right about a probe recording itself
+/// on every call - that makes `source` meaningless and turns a disagreement into a silent overwrite.
+/// It was too broad: a record contradicted by a newer answer and left alone has chosen to be wrong.
+/// What decides is whether the probe *answered something else*, not how old the record is.
+#[laravel::test]
+async fn a_probe_that_answers_something_else_corrects_the_record(_app: Application) {
+    assert_eq!(
+        correction(
+            Some(&held("disconnected", Some("logged_out"), "event")),
+            Some("connected")
+        ),
+        Some("connected".to_owned())
+    );
+}
+
+/// A probe that agrees writes nothing, so a screen polling every thirty seconds does not turn the row
+/// into a log of probes. This is the case that catches the version of the amendment that quietly
+/// reverts to writing on every call.
+#[laravel::test]
+async fn a_probe_that_agrees_writes_nothing(_app: Application) {
+    assert_eq!(
+        correction(Some(&held("connected", None, "event")), Some("connected")),
+        None
+    );
+}
+
+/// A probe that failed is not evidence of anything.
+#[laravel::test]
+async fn a_probe_that_failed_writes_nothing(_app: Application) {
+    assert_eq!(correction(Some(&held("connected", None, "event")), None), None);
+    assert_eq!(correction(Some(&held("connected", None, "event")), Some("  ")), None);
+}
+
+/// With nothing stored there is no row to correct, and nothing invents one.
+#[laravel::test]
+async fn nothing_stored_is_not_corrected_into_existence(_app: Application) {
+    assert_eq!(correction(None, Some("connected")), Some("connected".to_owned()));
 }

@@ -32,11 +32,21 @@ pub async fn show(
             None
         });
 
-        let fact = crate::services::session_state::resolve(
-            stored.map(crate::services::session_state::Held::from),
-            probed.as_deref(),
-            laravel::now().timestamp(),
-        );
+        let session_id = stored
+            .as_ref()
+            .map(|state| state.session_id.clone())
+            .unwrap_or_default();
+        let held = stored.map(crate::services::session_state::Held::from);
+
+        // Newer evidence corrects the record, and only newer evidence: a probe that failed says
+        // nothing, and a probe that agrees would only turn the row into a log of probes.
+        if let Some(status) = crate::services::session_state::correction(held.as_ref(), probed.as_deref())
+            && let Err(error) = crate::services::session_state::record(&session_id, &status, None, "probe").await
+        {
+            tracing::error!(%error, "the session state could not be corrected after a probe");
+        }
+
+        let fact = crate::services::session_state::resolve(held, probed.as_deref(), laravel::now().timestamp());
 
         (
             fact.status,

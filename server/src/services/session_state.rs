@@ -88,6 +88,31 @@ pub async fn stored() -> laravel::Result<Option<SessionState>> {
     SessionState::query().order_by(SessionState::id.desc()).first().await
 }
 
+/// What the store should be corrected to, if anything.
+///
+/// A probe that answered something the store does not say is newer evidence, and a record that is
+/// contradicted by newer evidence and stays as it is has chosen to be wrong. So it is written, with
+/// `source = probe` and the old reason dropped, because a reason for a status that no longer holds
+/// explains nothing.
+///
+/// Three things it deliberately does not do. A probe that failed is not evidence of anything and
+/// writes nothing. A probe that agrees writes nothing, so a screen polling every thirty seconds does
+/// not turn the record into a log of probes - that is the version of this rule that quietly reverts to
+/// what the original ruling was against. And staleness is not a condition: a minute-old fact a probe
+/// contradicts is still wrong, and a six-hour-old fact a probe agrees with needs no correction.
+pub fn correction(stored: Option<&Held>, probed: Option<&str>) -> Option<String> {
+    let probed = probed?.trim();
+
+    if probed.is_empty() {
+        return None;
+    }
+
+    match stored {
+        Some(state) if state.status == probed => None,
+        _ => Some(probed.to_owned()),
+    }
+}
+
 /// The answer for a screen: the probe's present, the store's reason and age.
 ///
 /// `probed` is `None` when the gateway did not answer, which is not the same fact as a session that

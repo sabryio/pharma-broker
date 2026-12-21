@@ -159,8 +159,26 @@ quoted as the gateway's own word rather than dropped, because a shopkeeper repea
 whoever installed the system is more use than "something went wrong". Three cases hold it, red-proved by
 emptying the reason before it reaches the sentence.
 
-Not done, and it is the second slice: `GET /api/stream` is the recovery path for events missed while
-the server was down, which is the one thing a webhook cannot do.
+**The stream, closed as a line rather than built (2026-12-21).** This file said `GET /api/stream` was
+the recovery path for events missed while the server was down. It cannot be: the consumer contract's
+§6 says the stream has no delivery history, so a stream you were not connected to told you nothing -
+a recovery path that only works when you were already listening is a second way to hear what you were
+going to hear anyway. The doc line in `docs/rewrite/02-whatsclaw-gap.md` said both things in two
+places and is corrected in place. What actually covers a missed delivery is the gateway's retry
+ladder and `webhook_inbox`, which makes a retried delivery safe to process twice; what is left
+uncovered is a session event the gateway did not retry, and that is what the probe correction below is
+for.
+
+**A probe corrects the record, and only with newer evidence.** The earlier ruling - "a probe does not
+write" - was right about a probe recording itself on every call, which makes `source` meaningless and
+turns a disagreement into a silent overwrite, and too broad as written: a record contradicted by a
+newer answer and left alone has chosen to be wrong. `correction()` writes only when the probe answered
+and answered something else, with `source = probe` and the old reason dropped because it no longer
+explains anything. A failed probe writes nothing; a probe that agrees writes nothing, so a screen
+polling every thirty seconds does not turn the row into a log of probes; and staleness is not a
+condition at all, because a minute-old fact a probe contradicts is still wrong and a six-hour-old fact
+a probe agrees with needs no correction. Four cases, including the one that catches the amendment
+quietly reverting to writing on every call.
 
 The strip. `SessionStrip` sits in `DashboardLayout` between the header and the scroll area, so a
 dropped session is on every screen rather than only the one that sends replies - the fact is about the

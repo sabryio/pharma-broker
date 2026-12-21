@@ -101,8 +101,14 @@ What changes in this plan:
 - **Media** is at `data.message.media`, fetched from `GET /api/messages/{id}/media` with the session
   key. Reading a top-level `media` field would silently never see a picture.
 - **No catch-up by polling.** The message list takes a `before` cursor and no `since` cursor, so a
-  poller cannot enumerate what arrived while it was down; recovery is the stream plus the deliveries
-  list and replay.
+  poller cannot enumerate what arrived while it was down. Recovery is the gateway's deliveries list
+  and replay, which this app makes safe to run twice through `webhook_inbox` (one row per delivery id,
+  with attempts and state) and the sender's own seven-attempt ladder before that.
+  **Not the stream** - corrected 2026-12-21: this line used to say "the stream plus the deliveries
+  list and replay", and the stream cannot be part of it. The contract's §6, quoted further down this
+  same document, says `GET /api/stream` has no delivery history; a stream you were not connected to
+  told you nothing. It is a second way to hear live session events, not a way to hear what was missed,
+  and nothing in this app consumes it.
 - **Unsettled, and to be left open rather than encoded around:** a group sender may be identified by
   neither number nor JID; `group_name` is a best-effort cache hit; `session.disconnected` carries
   `{"status"}` only, with a reason code requested.
