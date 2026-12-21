@@ -81,9 +81,14 @@ Every screen below is a real capture of this tree: the SPA built with `npm run b
 `vite preview`, signed in, against the demo database (`cargo run -- db:seed demo`) with 5 offers, 6
 requests and 11 messages. The app's own palette is dark, so the screenshots are dark. The interface is
 English and left to right; the shop's data is Arabic and renders right to left inside its own cells.
-The screenshots were taken on 21 December 2026 from commit a507bd1, and the audit and supervision
-captures show the empty state because the demo seeder deliberately seeds no decisions: that feed is
-what people decided, and a seeded decision would be a record of something that never happened.
+
+The decision screens are not empty states: the matcher was run from the matches page, which paired six
+of the twelve open posts, and one pairing was then reviewed and confirmed with a note in the review
+queue. So the audit feed holds one real decision made by the signed-in person, the dashboard's match
+rate reads 1 of 1 reviewed, and the review queue shows the five that are still waiting. Nothing was
+seeded to make them look busy - the demo seeder deliberately seeds no pairings and no decisions,
+because the feed is what people decided and a seeded decision would be a record of something nobody
+did.
 
 ### Sign in
 
@@ -94,7 +99,7 @@ a 401 to `/login?next=` so a session that expires mid-screen lands back where it
 
 ### Dashboard
 
-![Dashboard: five offers, six requests, nothing matched yet](docs/screenshots/dashboard.jpg)
+![Dashboard: five offers, six requests, one pairing confirmed](docs/screenshots/dashboard.jpg)
 
 Every count comes from the same tables the lists read. Offers and requests recorded, matches waiting
 for a person, and how many of the stored messages have not been read.
@@ -114,7 +119,7 @@ The buy side, the same way round: what the shop needs, its status, and the pairs
 
 ### Matches
 
-![Matches: the empty state, before the matcher has run](docs/screenshots/matches.jpg)
+![Matches: six pairings from one run of the matcher, one confirmed](docs/screenshots/matches.jpg)
 
 The screen is empty until the matcher runs, and it says so rather than showing a blank table. Running
 it needs a model: the pairing is the model's answer, and with no model configured there is nothing to
@@ -123,7 +128,7 @@ like.
 
 ### Review queue
 
-![Review queue: nothing waiting, and the medication spellings](docs/screenshots/review-queue.jpg)
+![Review queue: five pairings waiting, and the medication spellings](docs/screenshots/review-queue.jpg)
 
 Where a pharmacist confirms or rejects a proposed pair. Below it, the spellings each medication goes
 by, which is how two ways of writing one drug become one medication.
@@ -150,14 +155,14 @@ beginning rather than pretending it started today.
 
 ### AI supervision
 
-![AI supervision: nothing decided yet, with the counters](docs/screenshots/supervision.jpg)
+![AI supervision: one decision made, five still waiting](docs/screenshots/supervision.jpg)
 
 What the app decided and who decided it. Zeroes here mean nothing has been reviewed yet, not that the
 counters are broken.
 
 ### Audit
 
-![Audit: the decision log, empty before the first decision](docs/screenshots/audit.jpg)
+![Audit: the decision log, with the first decision on it](docs/screenshots/audit.jpg)
 
 One line per decision, newest first. Confirming or rejecting a match writes the first line.
 
