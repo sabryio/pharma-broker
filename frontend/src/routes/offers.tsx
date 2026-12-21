@@ -13,6 +13,7 @@ import {
 } from '@tanstack/react-table'
 import { useMemo, useState } from 'react'
 import type { Offer } from '@/schema/offer-request'
+import { groupLabel } from '@/lib/group-label'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { OFFER_FILTERS, statusLabel, type OfferStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
@@ -56,7 +57,7 @@ function Offers() {
               <span className="font-medium text-foreground">{info.getValue()}</span>
               {groups.length > 0 && (
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  seen in {groups.join(' · ')}
+                  seen in {groups.map(groupLabel).join(' · ')}
                 </span>
               )}
             </div>

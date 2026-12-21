@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { groupLabel } from '@/lib/group-label'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { REQUEST_FILTERS, statusLabel, type RequestStatus, type StatusFilter } from '@/lib/status'
 import { Badge } from '@/components/ui/badge'
@@ -52,7 +53,7 @@ function Requests() {
               <span className="font-medium text-foreground">{info.getValue()}</span>
               {groups.length > 0 && (
                 <span className="mt-1 block text-xs text-muted-foreground">
-                  seen in {groups.join(' · ')}
+                  seen in {groups.map(groupLabel).join(' · ')}
                 </span>
               )}
             </div>

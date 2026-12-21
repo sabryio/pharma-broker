@@ -121,11 +121,11 @@ pub async fn groups_for(table: &str, ids: &[i64]) -> laravel::Result<std::collec
 
     let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
     let sql = format!(
-        "select p.id as post_id, c.name as group_name \
+        "select p.id as post_id, coalesce(c.name, '') as group_name \
          from {table} p \
          join messages m on m.id = p.message_id or m.reading_message_id = p.message_id \
          join chats c on c.id = m.chat_id \
-         where p.id in ({placeholders}) and c.name is not null \
+         where p.id in ({placeholders}) \
          order by c.name"
     );
 

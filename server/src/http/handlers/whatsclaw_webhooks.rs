@@ -431,9 +431,43 @@ async fn participant_for(jid: &str, number: Option<&str>, name: Option<&str>) ->
 
 /// The chat row for a JID. `group` is decided by the JID's shape, not by whether a name arrived:
 /// a group whose name the gateway did not know is still a group.
+///
+/// A name that arrives later fills a name that was never known, and does not replace one that was.
+/// The two cases look the same from the wire and are not the same fact: the first message from a group
+/// often carries `group_name: ""` because the gateway has not cached the name yet, and every message
+/// after it carries the name - so returning early on an existing row left that group called "Unknown
+/// group" on every screen for as long as the row lived, with the name sitting in the next delivery.
+/// A group renamed in WhatsApp, on the other hand, keeps the name it had when this shop first saw it,
+/// because a name that changes under a record people read is worse than an old one.
 async fn chat_for(jid: &str, name: Option<&str>, group: bool) -> laravel::Result<i64> {
     if let Some(existing) = Chat::query().filter(Chat::jid.eq(jid)).first().await? {
-        return Ok(existing.id);
+        let existing_id = existing.id;
+        let known = existing.name.as_deref().map(str::trim).unwrap_or_default();
+        let arriving = name.map(str::trim).unwrap_or_default();
+
+        if known.is_empty() && !arriving.is_empty() {
+            let arriving = arriving.to_owned();
+
+            laravel::db::transaction(async |tx| {
+                use laravel::db::AssertSqlSafe;
+
+                // The `is null or trim(name) = ''` is the guard, not decoration: two deliveries for
+                // the same new group can arrive at once, and the second must not overwrite a name the
+                // first has just written with the one it carried.
+                tx.query(AssertSqlSafe(
+                    "update chats set name = ? where id = ? and (name is null or trim(name) = '')".to_owned(),
+                ))
+                .bind(arriving.clone())
+                .bind(existing_id)
+                .statement()
+                .await?;
+
+                Ok(())
+            })
+            .await?;
+        }
+
+        return Ok(existing_id);
     }
 
     match create!(Chat {

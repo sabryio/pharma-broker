@@ -2907,6 +2907,139 @@ async fn a_group_name_the_provider_knows_is_stored(app: Application) {
     assert_eq!(stored.as_deref(), Some("صيدليات الجيزة"));
 }
 
+/// A post from a group nobody named still says where it came from.
+///
+/// The list of groups behind an offer is built from the chats the messages belong to, and it used to
+/// skip any chat without a name - so the row read "seen in " and stopped, which looks like a group
+/// whose name is blank rather than one nobody knows. The group is a fact even when its name is not,
+/// so it travels as an empty string and the screen turns that into "Unknown group" through the same
+/// helper the raw messages table uses.
+#[laravel::test]
+async fn an_unnamed_group_still_appears_behind_the_post_it_carried(app: Application) {
+    let _model = model_says(r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90}"#);
+
+    let mut body: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-180", "متوفر اوجمنتين")).unwrap_or_default();
+    body["data"]["message"]["group_name"] = serde_json::json!("");
+    body["data"]["message"]["group_name_known"] = serde_json::json!(false);
+    let body = body.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-180")
+        .body(body)
+        .await
+        .assert_status(202);
+
+    wait_for_count("offers", 1).await;
+
+    let user = signed_in().await;
+    let listed = app.get("/api/offers").acting_as(&user).await.assert_ok().json();
+    let groups = listed["data"][0]["groups"]
+        .as_array()
+        .expect("the groups behind the offer");
+
+    assert_eq!(
+        groups.len(),
+        1,
+        "the group the post came from was dropped from the row: {groups:?}"
+    );
+    assert_eq!(groups[0].as_str(), Some(""), "{groups:?}");
+}
+
+/// A group the provider could not name at first gets the name it sends later.
+///
+/// The first message from a group often arrives with `group_name: ""` because the gateway has not
+/// cached the name yet, and every message after it carries the name. The chat row is created by the
+/// first and found again by the second, so returning early on the existing row left that group called
+/// "Unknown group" on every screen for as long as the row lived, with the name sitting in the next
+/// delivery - a name the shop had, dropped by the code that stored it.
+///
+/// Red if `chat_for` goes back to returning the existing row untouched. The third delivery is the
+/// other half: a group renamed in WhatsApp keeps the name this shop first learned, because a name that
+/// changes under a record people read is worse than an old one.
+#[laravel::test]
+async fn a_group_name_that_arrives_later_fills_a_name_that_was_never_known(app: Application) {
+    let _model = model_says(r#"{"kind":"offer","medication_name":"اوجمنتين","confidence":90}"#);
+
+    let mut unnamed: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-170", "متوفر اوجمنتين")).unwrap_or_default();
+    unnamed["data"]["message"]["group_name"] = serde_json::json!("");
+    unnamed["data"]["message"]["group_name_known"] = serde_json::json!(false);
+    let unnamed = unnamed.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &unnamed))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-170")
+        .body(unnamed)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 1).await;
+
+    let before: Option<String> = laravel::db::table("chats").value("name").await.unwrap();
+
+    assert!(before.is_none(), "the group started with a name: {before:?}");
+
+    let mut named: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-171", "متوفر اوجمنتين 20")).unwrap_or_default();
+    named["data"]["message"]["group_name"] = serde_json::json!("صيدليات الجيزة");
+    named["data"]["message"]["group_name_known"] = serde_json::json!(true);
+    let named = named.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &named))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-171")
+        .body(named)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 2).await;
+
+    let filled: Option<String> = laravel::db::table("chats").value("name").await.unwrap();
+
+    assert_eq!(
+        filled.as_deref(),
+        Some("صيدليات الجيزة"),
+        "the name the second delivery carried was thrown away"
+    );
+
+    let mut renamed: serde_json::Value =
+        serde_json::from_str(&delivery("wamid-172", "متوفر اوجمنتين 30")).unwrap_or_default();
+    renamed["data"]["message"]["group_name"] = serde_json::json!("اسم تاني خالص");
+    renamed["data"]["message"]["group_name_known"] = serde_json::json!(true);
+    let renamed = renamed.to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &renamed))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "message.received")
+        .header("x-whatsclaw-delivery", "delivery-172")
+        .body(renamed)
+        .await
+        .assert_status(202);
+
+    wait_for_count("messages", 3).await;
+
+    let kept: Option<String> = laravel::db::table("chats").value("name").await.unwrap();
+
+    assert_eq!(
+        kept.as_deref(),
+        Some("صيدليات الجيزة"),
+        "a rename overwrote the name a record already carries"
+    );
+}
+
 /// A model that wraps its answer in a fence, and types its numbers as numbers, still produces a
 /// reading - through the real `read` path, not just through the parser's own helpers.
 ///
