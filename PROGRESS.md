@@ -162,8 +162,27 @@ emptying the reason before it reaches the sentence.
 Not done, and it is the second slice: `GET /api/stream` is the recovery path for events missed while
 the server was down, which is the one thing a webhook cannot do.
 
-Also not done, and waiting on a decision: nothing shows a dropped session outside the raw messages
-screen. The header holds the signed-in person and nothing else - on purpose, since the search box and
+The strip. `SessionStrip` sits in `DashboardLayout` between the header and the scroll area, so a
+dropped session is on every screen rather than only the one that sends replies - the fact is about the
+whole shop, and the screen a person happens to be on is not a reason to miss it. It reads the same
+`useSession` answer the header already reads, so it costs no request of its own, and it is not
+dismissible: a person who dismisses it has not reconnected anything, and the only thing dismissal would
+achieve is that the next person to walk in does not know.
+
+Three situations, three sentences, because they need three different people: no session linked at all
+(whoever installed it), the gateway not answering (the gateway or the network, explicitly not a setting
+in this app), and a session the gateway reported as not connected (the phone, with the reason in words).
+A strip that says one sentence for all three teaches a shopkeeper to stop reading it.
+
+Certainty is the other half. The line says how old the fact is - `ageWords` counts in the units a person
+would use - and it says "was last heard" when what it reports came from the gateway, "is" only when a
+probe answered just now. A disconnect recorded six hours ago reads as six hours old, not as certain
+about this minute. It renders nothing until the server has answered, because a strip that treats "no
+answer yet" as "not live" flashes a false alarm on every page load, and a warning nobody can trust is
+worse than none. `docs/screenshots/session-strip.jpg` is it rendering on /offers after a signed
+`session.disconnected` delivery - not a state set by hand.
+
+Also not done: nothing else in the tree shows a dropped session outside the raw messages screen. The header holds the signed-in person and nothing else - on purpose, since the search box and
 the notification bell were removed for doing nothing - so there is no app-level notice to hang this on,
 and inventing a second mechanism beside the one that does not exist is the wrong way round. The shape
 that fits: one strip under the header in `DashboardLayout`, rendered only when the session is not live,

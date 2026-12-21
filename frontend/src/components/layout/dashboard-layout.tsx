@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { AppSidebar } from './app-sidebar'
+import { SessionStrip } from './session-strip'
 import { User } from 'lucide-react'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSession } from '@/hooks/use-session'
@@ -18,6 +19,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       <div className="flex flex-1 flex-col min-h-0 min-w-0">
         {/* Fixed Header */}
         <DashboardHeader />
+
+        {/* The shop's WhatsApp, on every screen, when it is not working. */}
+        <SessionStrip />
 
         {/* Scrollable content area with custom ScrollArea */}
         <ScrollArea className="flex-1 min-h-0">
