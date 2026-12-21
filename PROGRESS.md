@@ -318,10 +318,20 @@ session - and a button that cannot act is the thing the header's own comment say
 - A way to configure the model from Settings: the AI Health banner says the AI part needs setting up
   by whoever installed the system, because no screen exists that a pharmacist could use.
 - Group membership as its own fact: today the participant and the chat are both on the message, which
-  answers "who wrote this, where", not "who is in this group". With it: member counts, message counts,
-  and the monitoring and parsing toggles the groups page used to show.
-- A sync with WhatsApp: the groups page's "sync" button asked the Go bridge to list every group on the
-  session. whatsclaw's contract has no such call in the revision we hold, so it is not built.
+  answers "who wrote this, where", not "who is in this group". Half of this is now answered by the
+  contract rather than open: a **member count** per group is available (`participant_count`, `null`
+  when WhatsApp did not say) and **the members are not** - `GroupInfo` carries no list and `/members`
+  is add-and-remove only. So "member counts" and "message counts" can be built, the toggles are ours
+  to store, and "who is in this group" cannot be built from the gateway at all.
+- ~~A sync with WhatsApp: the groups page's "sync" button asked the Go bridge to list every group on
+  the session. whatsclaw's contract has no such call in the revision we hold, so it is not built.~~
+  Checked on 21 December against the gateway's own router, and the second sentence was wrong: the call
+  exists. `GET /api/groups` takes the session key (`routes.rs:216`) and answers `Vec<GroupInfo>` -
+  `{ id, subject, participant_count, kind, parent }`, from `crates/domain/src/groups.rs` - and
+  `GET /api/groups/{group_id}` answers the same for one. The consumer contract listed `/api/groups/…`
+  in its auth table without documenting the shapes, which is how "no such call" got written here. The
+  control itself is gone from the page, so this is not a fix to a dead button: it is a screen that can
+  be built, from a call that exists, with a member count and no member list.
 - A seeded pharmacy is not clean data: the rows the screenshots show were typed by hand, and a
   medication name in them may be misspelled. Until slice 1o the screen could only add a name, never
   correct one - a typo was permanent. `PATCH /api/medications/{master_medication}` now renames a

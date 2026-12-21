@@ -37,8 +37,19 @@ following are open questions, not assumptions to code against:
 4. **Which session.** Session id / API key selection per deployment, and an endpoint to read the
    session's link status so the dashboard can show "number not linked" instead of silently receiving
    nothing.
-5. **Group discovery.** Is there an endpoint listing joined groups with participants (the bridge got
-   this from whatsmeow)? Without it, group filtering has to be a manually maintained JID list.
+5. **Group discovery.** ~~Is there an endpoint listing joined groups with participants (the bridge got
+   this from whatsmeow)? Without it, group filtering has to be a manually maintained JID list.~~
+   **Resolved 21 December, from the gateway's own router and domain type, not from memory.** There is a
+   list, and there are no participants in it. `GET /api/groups` takes the session key
+   (`apps/backend/crates/presentation/src/routes.rs:216`) and answers `Vec<GroupInfo>`, and `GroupInfo`
+   in `apps/backend/crates/domain/src/groups.rs` is `{ id, subject, participant_count, kind, parent }`:
+   the subject is `null` when WhatsApp gave none, `participant_count` is `null` when WhatsApp did not
+   say, `kind` separates a standalone group from a community and its subgroups, and the type's own
+   documentation says "no member list". `GET /api/groups/{group_id}` answers the same shape for one
+   group, and `/members` is `POST` and `DELETE` - add and remove - never a read. So the JID list does
+   not have to be maintained by hand, a count is available per group, and *who* is in a group is not
+   available at all. The consumer contract already listed `/api/groups/…` in its auth table (§1)
+   without documenting the shapes; the router is what settles it, as that document's §8 says.
 6. **History and backfill.** Whether whatsclaw replays history on link, and how to request it. The
    bridge had its own history-sync handler with a 5-minute cooldown and a 24 h max age.
 7. **Media.** Whether inbound media arrives as a URL, a webhook with bytes, or a separate download
