@@ -65,8 +65,27 @@ describe('status words', () => {
     expect(offer.medication).toBe('اوجمنتين')
     // The post no longer carries an expiry, so the adapter reports none rather than a value.
     expect(offer.expiry_info).toBeNull()
+    // The strength the reading did state is carried, not dropped into a null meaning "not stated".
+    expect(offer.concentration).toBe('1جم')
+    expect(request.concentration).toBeNull()
     expect(offer.ai_confidence).toBe(75)
     expect(offer.id).toBe('7')
     expect(request.ai_confidence).toBe(68)
+  })
+
+  // Red before the adapter stopped inventing values: every row said `Normal`, a nil UUID for both ids,
+  // `0` matches and `false` curated, none of which anything had computed. Nothing renders them today,
+  // which is exactly why a default survives, so the assertion is on the row rather than on a screen.
+  it('does not invent the columns the server does not send', () => {
+    const offer = toOffer(offerRow)
+    const request = toRequest(requestRow)
+
+    for (const row of [offer, request]) {
+      expect(row.urgency_level).toBeNull()
+      expect(row.participant_id).toBeNull()
+      expect(row.group_id).toBeNull()
+      expect(row.confirmed_match_count).toBeNull()
+      expect(row.medication_curated).toBeNull()
+    }
   })
 })

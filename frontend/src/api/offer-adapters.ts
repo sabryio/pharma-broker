@@ -4,28 +4,35 @@ import type { Offer, Request } from '@/schema/offer-request'
 
 /**
  * The rows the rewrite's API answers with are leaner than the shape the pages render: there is no
- * participant, group or urgency column yet, and matches are counted by the matching module that is
- * still to be written. Those fields are filled with honest empties here, in one place, instead of
- * being spread through the components.
+ * participant, group or urgency column, and no per-row match count. Those fields are `null` here, in
+ * one place, instead of being spread through the components.
+ *
+ * They used to be filled in - a nil UUID for the two ids, `'Normal'` for every row's urgency, `0` for
+ * the match count, `false` for curated - and that is the wrong kind of empty. Nothing renders any of
+ * them today, which is exactly why a default survives: the day an Urgent column returns, every row
+ * reads Normal because a constant said so, and the value looks computed. `null` says what is true,
+ * that the server does not send it.
+ *
+ * What the server does send is carried through: a strength and an expiry it stated are not dropped
+ * into a null that means "not stated".
  */
-const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
 export function toOffer(row: OfferRow): Offer {
   return {
     id: String(row.id),
     raw_message_id: String(row.message_id),
-    participant_id: NIL_UUID,
-    group_id: NIL_UUID,
+    participant_id: null,
+    group_id: null,
     medication: row.medication_name,
     form: null,
-    concentration: null,
+    concentration: row.concentration ?? null,
     status: row.status,
-    urgency_level: 'Normal',
-    expiry_info: null,
+    urgency_level: null,
+    expiry_info: row.expiry ?? null,
     ai_confidence: row.confidence,
     master_medication_id: null,
-    medication_curated: false,
-    confirmed_match_count: 0,
+    medication_curated: null,
+    confirmed_match_count: null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   }
@@ -35,18 +42,18 @@ export function toRequest(row: RequestRow): Request {
   return {
     id: String(row.id),
     raw_message_id: String(row.message_id),
-    participant_id: NIL_UUID,
-    group_id: NIL_UUID,
+    participant_id: null,
+    group_id: null,
     medication: row.medication_name,
     form: null,
-    concentration: null,
-    urgency_level: 'Normal',
-    expiry_requirement: null,
+    concentration: row.concentration ?? null,
+    urgency_level: null,
+    expiry_requirement: row.expiry ?? null,
     ai_confidence: row.confidence,
     status: row.status,
     master_medication_id: null,
-    medication_curated: false,
-    confirmed_match_count: 0,
+    medication_curated: null,
+    confirmed_match_count: null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   }
