@@ -1,5 +1,6 @@
 pub mod aliases;
 pub mod fingerprint;
+pub mod group_sync;
 pub mod match_parser;
 pub mod pharma_parser;
 pub mod session_state;

@@ -1,4 +1,4 @@
-import type { Chat } from '@contract/contract'
+import type { Chat, GroupSyncResult } from '@contract/contract'
 
 import { contract } from './contract'
 
@@ -15,4 +15,15 @@ export async function getGroups(
   const result = await contract().groups.list({ page, per_page: perPage })
 
   return { groups: result.data, total: result.total, unreadable: result.unreadable }
+}
+
+/**
+ * Ask the gateway what its groups are called now.
+ *
+ * Writes only the names that changed, so pressing it twice changes nothing the second time. A gateway
+ * that does not answer comes back with `asked: false` and a sentence, not an error: the gateway being
+ * down is a fact about the gateway, and a sync screen that fails silently would read as "no groups".
+ */
+export async function syncGroups(): Promise<GroupSyncResult> {
+  return contract().groups.sync()
 }

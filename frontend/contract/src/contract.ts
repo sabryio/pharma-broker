@@ -54,6 +54,47 @@ export const MatchReviewInput = z.object({
   agreed_price: z.string().optional(),
 })
 
+/** One line of what a sync found, per group. Only a rename carries words. */
+export const GroupSyncChange = z.object({
+  kind: z.enum(['renamed', 'unchanged', 'name_unknown', 'not_read_yet', 'not_on_session']),
+  jid: z.string(),
+  from: z.string().nullish(),
+  to: z.string().nullish(),
+})
+
+/**
+ * What the gateway says about the groups on the session, and what changed.
+ *
+ * `participant_count` is a count and never a roster: the gateway does not return the members, so a
+ * screen must not offer a column where one would go. A group with no `subject` is one the gateway has
+ * no name for, which is not the same as a group called the empty string.
+ */
+export const GroupSyncResult = z.object({
+  asked: z.boolean(),
+  reason: z.string().optional(),
+  on_session: z.number().int().optional(),
+  renamed: z.number().int().optional(),
+  unchanged: z.number().int().optional(),
+  unknown_name: z.number().int().optional(),
+  not_read_yet: z.number().int().optional(),
+  not_on_session: z.number().int().optional(),
+  written: z.number().int().optional(),
+  changes: z.array(GroupSyncChange).optional(),
+  groups: z
+    .array(
+      z.object({
+        jid: z.string(),
+        subject: z.string().nullish(),
+        participant_count: z.number().int().nullish(),
+        kind: z.string().nullish(),
+      }),
+    )
+    .optional(),
+})
+
+export type GroupSyncChange = z.infer<typeof GroupSyncChange>
+export type GroupSyncResult = z.infer<typeof GroupSyncResult>
+
 /** What a list route reads from its query string. `page` is 1-based. */
 export const PageInput = z.object({
   page: z.number().int().min(1).optional(),
@@ -425,6 +466,11 @@ export const contract = {
       .meta(openapi({ method: 'GET', path: '/api/groups' }))
       .input(PageInput)
       .output(Paginated(Chat).extend({ unreadable: z.array(z.number().int()) })),
+    // Ask the gateway what its groups are called now. Writes only the names that changed, so a second
+    // press changes nothing.
+    sync: oc
+      .meta(openapi({ method: 'POST', path: '/api/groups/sync' }))
+      .output(GroupSyncResult),
   },
   matches: {
     list: oc

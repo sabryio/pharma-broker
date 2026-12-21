@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    ai_health, curation, matches, messages, offers, people, priority_medications, reclassify, requests, session,
+    ai_health, curation, groups, matches, messages, offers, people, priority_medications, reclassify, requests, session,
 };
 
 /// Which framework build this is, so a deploy can be identified from outside.
@@ -47,6 +47,8 @@ pub fn routes(route: &mut Router) {
         );
         route.get("/participants", people::participants);
         route.get("/groups", people::chats);
+        // Ask the gateway what its groups are called now, and write only the names that changed.
+        route.post("/groups/sync", groups::sync);
         route.get("/offers", offers::index);
         route.get("/requests", requests::index);
         route.get("/audit-events", crate::audit::index);

@@ -99,6 +99,37 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### The groups sync: a renamed group is corrected, and the screen says what changed (2026-12-21)
+
+The chats table keeps the name a group had when its first message arrived, on purpose - an old message
+must not claim it came from a group called something else. The cost is that a group renamed in WhatsApp
+keeps its old name here for ever, which reads as a group that no longer exists. The gateway answers
+`GET /api/groups` with `{id, subject, participant_count, kind, parent}` (its own `GroupInfo`), so the
+correction is one call away; `/groups` was a screen with nothing on it and now has a button.
+
+Four rules, each a case:
+
+- **A rename is written and reported.** `plan` compares the gateway's subject to the stored name and
+  emits `Renamed { from, to }`; only a rename writes. The answer counts `renamed`, `unchanged`,
+  `unknown_name`, `not_read_yet`, `not_on_session`, and carries the changes so the screen can print
+  "Renamed: X → Y" rather than a number alone. A sync that quietly corrects six names and says nothing
+  is a sync nobody can tell ran.
+- **Idempotent.** A second press writes nothing and reports `renamed: 0, written: 0, unchanged: 1`.
+  Proved by mutation: treating an agreeing name as a rename reds `a_second_sync_changes_nothing`.
+- **No invented name.** A group whose `subject` is null keeps whatever it has and is counted as
+  unknown; nothing writes an empty string, which is what put an unnamed row at the top of the offers
+  list. Proved by mutation: blanking the stored name reds the case.
+- **A count, never a roster.** `participant_count` is rendered as a Members number, with "not stated"
+  when the gateway did not say, and there is no column where a list of members would go - the gateway
+  does not return them and `/members` is add-and-remove only.
+- **Nothing is removed.** A stored chat the gateway did not list is reported as "here but not on the
+  session - nothing was removed", because a gateway answering a partial list must not be able to erase
+  this shop's history. A group on the session with no messages here is reported, never inserted.
+
+In the browser against a stand-in gateway: "3 groups on the session · 1 renamed · 0 unchanged · 2 with
+no messages here yet", the rename line, and the Members column showing 42, "not stated" and 9. Pressed
+again: "0 renamed · 1 unchanged", with the stored name already corrected in the table below.
+
 ### A pairing carries the question and the answer that made it (2026-12-21)
 
 The old design guaranteed three things a model-driven matcher does not: the same two posts always scored

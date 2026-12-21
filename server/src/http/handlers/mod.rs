@@ -1,6 +1,7 @@
 pub mod ai_health;
 pub mod auth;
 pub mod curation;
+pub mod groups;
 pub mod health;
 pub mod matches;
 pub mod media;
