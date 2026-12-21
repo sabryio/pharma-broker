@@ -99,6 +99,35 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### A pairing carries the question and the answer that made it (2026-12-21)
+
+The old design guaranteed three things a model-driven matcher does not: the same two posts always scored
+the same, a reviewer could inspect a number, and a shop could tune what matching valued. Two are
+recoverable and one is not worth recovering. Reproducibility comes from the record, not from
+determinism: a reviewer reproduces a decision by reading what the model was shown and what it said,
+which is what a shop needs when it asks why two posts are together. A knob is what the model replaced -
+weights would mean two matchers, one deciding and one scored, and the shop tuning the second while the
+first decided. The honest levers are the curated dictionary and the priority list, which change the
+input rather than the score. So: no weights, no score to inspect, and the record carries the decision.
+
+What was missing was the record. A pairing stored the model's reason sentence and nothing else: not the
+question, not the reply, not which prompt or model produced it, and no way to see what had been read at
+the time - a reparse changes the reading and the basis of an old pairing would move under it silently.
+
+Now the `matches` table carries `asked` (the exact user message, verbatim), `answer` (the raw reply,
+before parsing), `model` and `prompt_version` (`match-v1`, so a decision made by older words is still
+readable as one), and the review queue shows them behind a disclosure under the reason. The columns are
+edited into the migration that owns the table rather than added beside it. A pairing made before this
+record existed has null in all four, and the screen says the question and answer were not recorded
+rather than showing an empty box.
+
+The case is `a_pairing_carries_the_question_and_the_answer_that_made_it`: it runs the matcher through
+`POST /api/matches/run` and asserts the question holds the post's own words and the candidate it was
+offered, the answer is the reply verbatim, the prompt version is `match-v1` and the model is named.
+Proved able to fail by writing `asked: None` and a wrong prompt version - it reds on the first
+assertion. In the browser: six pairings from one run, each showing "What the model was shown ·
+match-v1 · stand-in" with the JSON it was sent and the JSON it returned.
+
 ### The dead-control sweep, and the harness that lied three times (2026-12-21)
 
 Every screen walked in a browser with real mouse presses, one press per distinct control, because a
