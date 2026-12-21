@@ -71,6 +71,34 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
   `weights.rs` (updated_at); none of those reach a screen yet, and each is the same two-line fix
   when it does.
 
+### The filter toolbar, last form on TanStack Form (2026-12-21)
+
+The raw messages toolbar was the one form still holding its own `useState` and calling the page with
+a spread of the props its render had closed over. It is on `useForm` now, validated by the contract's
+own `MessageFilter` rather than by a second copy of the rules, and it still owns nothing the page
+owns: every change crosses the boundary once, and a reset or a sort on the page flows back in. Two
+effects guard that with one serialised value, which is what stops them answering each other forever.
+
+Three things came out of it rather than out of a plan:
+
+- **"Clear dates" never cleared the start date.** It called the page twice, once per date, and the
+  second call spread the same closed-over props, so the second write undid the first. The screen kept
+  a start date it said it had cleared. Both fields are set in one change now, and a case clicks the
+  control and asserts both arrive empty - red-proved by putting the one-field version back.
+- **An inverted range was sent to the server**, which answered an empty page, so the screen read "no
+  messages" instead of "the dates are the wrong way round". `MessageFilter` now refuses `from > to`,
+  the toolbar shows the sentence where the control is, and the refused range never reaches the page.
+  It validates on mount as well as on change, because a range can arrive already inverted and a
+  toolbar that only complains after someone touches a control has already shown it as accepted.
+- The clear-dates button had no accessible name; it has `aria-label="Clear dates"` now, which is also
+  what lets the case click it by name rather than by icon.
+
+**The two buttons, closed as a sentence rather than an answer.** "+ Add Offer" and "+ New Request"
+are not in the tree and nothing replaced them: an offer or a request is what the reader makes of a
+message, so a button that typed one in by hand would create a row with no message behind it - the
+same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
+resolution.
+
 ## Next, in order
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and
@@ -232,5 +260,7 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
 
 ## Next command
 
-`cd server && cargo test --lib` then `cargo clippy --workspace --all-targets -- -D warnings`, then
-item 1 above (raw messages).
+`cd frontend && npx tsc --noEmit && npx vitest run && npx vite build`, and `cd server && cargo fmt
+--check && cargo clippy --all-targets -- -D warnings && cargo test`. The eleven items under "Next, in
+order" are all closed; what is left in this file is under "Facts to build, not figures to render" and
+"Closed, with what it was", neither of which is a work item until the shop asks for it.

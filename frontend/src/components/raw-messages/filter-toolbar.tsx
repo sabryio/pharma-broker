@@ -1,5 +1,6 @@
 // Filter Toolbar Component for Raw Messages
-import { useCallback, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useForm, useStore } from '@tanstack/react-form'
 import { format } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,24 @@ import { Search, X, CalendarIcon, RefreshCw, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { RawMessageFilters, ProcessingStatus } from './types'
 import { defaultFilters } from './types'
+import { MessageFilter as messageFilterSchema } from '@contract/contract'
+import { firstIssue } from '@/lib/form'
+
+/**
+ * The toolbar's own shape, in the shape the contract declares for `GET /api/messages`.
+ *
+ * The validator is the contract's own schema rather than a second copy of the rules: a filter the
+ * server would refuse should be refused here, where the person can still see which control caused it.
+ */
+function asQuery(values: RawMessageFilters) {
+  return {
+    search: values.search || undefined,
+    status: values.status,
+    from: values.startDate || undefined,
+    to: values.endDate || undefined,
+    sort: values.sortOrder,
+  }
+}
 
 interface FilterToolbarProps {
   filters: RawMessageFilters
@@ -48,68 +67,117 @@ export function FilterToolbar({
   const [startDateOpen, setStartDateOpen] = useState(false)
   const [endDateOpen, setEndDateOpen] = useState(false)
 
-  const updateFilter = useCallback(
-    <K extends keyof RawMessageFilters>(
-      key: K,
-      value: RawMessageFilters[K],
-    ) => {
-      onFiltersChange({ ...filters, [key]: value })
+  // The form owns what is typed; the page still owns what is asked for. Every field change flows out
+  // through `onFiltersChange` once, and a change made on the page (a reset, a sort) flows back in.
+  const form = useForm({
+    defaultValues: filters,
+    validators: {
+      // `onMount` as well as `onChange`: filters can arrive already inverted, and a toolbar that only
+      // says so after someone touches a control has already shown the wrong range as accepted.
+      onMount: ({ value }) => firstIssue(messageFilterSchema, asQuery(value)),
+      onChange: ({ value }) => firstIssue(messageFilterSchema, asQuery(value)),
     },
-    [filters, onFiltersChange],
-  )
+  })
 
-  const clearFilters = useCallback(() => {
-    onFiltersChange(defaultFilters)
-  }, [onFiltersChange])
+  const values = useStore(form.store, (state) => state.values)
+  const problem =
+    useStore(form.store, (state) => state.errorMap.onChange) ??
+    useStore(form.store, (state) => state.errorMap.onMount)
+
+  const notify = useRef(onFiltersChange)
+  notify.current = onFiltersChange
+
+  // The last value that crossed the boundary in either direction, serialised: it is what stops the
+  // two effects below from answering each other forever, and it makes a reset on the page land here.
+  const lastSent = useRef(JSON.stringify(filters))
+
+  useEffect(() => {
+    const next = JSON.stringify(values)
+
+    if (next === lastSent.current) {
+      return
+    }
+
+    // An inverted range never leaves the toolbar: the server would answer an empty page, and the
+    // screen would read "no messages" rather than "the dates are the wrong way round".
+    if (firstIssue(messageFilterSchema, asQuery(values))) {
+      return
+    }
+
+    lastSent.current = next
+    notify.current(values)
+  }, [values])
+
+  useEffect(() => {
+    const incoming = JSON.stringify(filters)
+
+    if (incoming === lastSent.current) {
+      return
+    }
+
+    lastSent.current = incoming
+    form.reset(filters)
+  }, [filters, form])
+
+  const clearFilters = () => form.reset(defaultFilters)
 
   const hasActiveFilters =
-    filters.search ||
-    filters.status !== 'all' ||
-    filters.startDate ||
-    filters.endDate
+    values.search ||
+    values.status !== 'all' ||
+    values.startDate ||
+    values.endDate
 
   // Parse dates for calendar
-  const startDate = filters.startDate ? new Date(filters.startDate) : undefined
-  const endDate = filters.endDate ? new Date(filters.endDate) : undefined
+  const startDate = values.startDate ? new Date(values.startDate) : undefined
+  const endDate = values.endDate ? new Date(values.endDate) : undefined
 
   const handleStartDateSelect = (date: Date | undefined) => {
-    updateFilter('startDate', date ? format(date, 'yyyy-MM-dd') : '')
+    form.setFieldValue('startDate', date ? format(date, 'yyyy-MM-dd') : '')
     setStartDateOpen(false)
   }
 
   const handleEndDateSelect = (date: Date | undefined) => {
-    updateFilter('endDate', date ? format(date, 'yyyy-MM-dd') : '')
+    form.setFieldValue('endDate', date ? format(date, 'yyyy-MM-dd') : '')
     setEndDateOpen(false)
   }
 
   return (
-    <div className="flex items-center gap-2 p-2 bg-muted/30 rounded-lg border">
+    <div className="bg-muted/30 rounded-lg border">
+      <div className="flex items-center gap-2 p-2">
       {/* Search */}
       <div className="relative flex-1 max-w-xs">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-        <Input
-          placeholder="Search messages..."
-          value={filters.search}
-          onChange={(e) => updateFilter('search', e.target.value)}
-          className="h-8 pl-8 text-sm bg-background"
-        />
+        <form.Field name="search">
+          {(field) => (
+            <Input
+              placeholder="Search messages..."
+              value={field.state.value}
+              onChange={(event) => field.handleChange(event.target.value)}
+              className="h-8 pl-8 text-sm bg-background"
+            />
+          )}
+        </form.Field>
       </div>
 
       {/* Status Filter */}
-      <Select
-        value={filters.status}
-        onValueChange={(v) => updateFilter('status', v as ProcessingStatus)}
-      >
-        <SelectTrigger className="h-8 w-[120px] text-sm">
-          <SelectValue placeholder="Status" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All</SelectItem>
-          <SelectItem value="processed">Processed</SelectItem>
-          <SelectItem value="unprocessed">Pending</SelectItem>
-          <SelectItem value="error">Error</SelectItem>
-        </SelectContent>
-      </Select>
+      <form.Field name="status">
+        {(field) => (
+          <Select
+            value={field.state.value}
+            onValueChange={(value) => field.handleChange(value as ProcessingStatus)}
+          >
+            <SelectTrigger className="h-8 w-[120px] text-sm">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="processed">Processed</SelectItem>
+              <SelectItem value="unprocessed">Pending</SelectItem>
+              <SelectItem value="error">Error</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </form.Field>
 
       {/* Date Range with Calendar Picker */}
       <div className="flex items-center gap-1">
@@ -176,10 +244,13 @@ export function FilterToolbar({
               <Button
                 variant="ghost"
                 size="icon"
+                aria-label="Clear dates"
                 className="h-8 w-8"
                 onClick={() => {
-                  updateFilter('startDate', '')
-                  updateFilter('endDate', '')
+                  // Both fields in one change: setting them one after the other from the props this
+                  // render closed over is how the start date used to survive "Clear dates".
+                  form.setFieldValue('startDate', '')
+                  form.setFieldValue('endDate', '')
                 }}
               >
                 <X className="h-3 w-3" />
@@ -269,6 +340,10 @@ export function FilterToolbar({
         </TooltipTrigger>
         <TooltipContent>Refresh</TooltipContent>
       </Tooltip>
+      </div>
+
+      {/* The filter the server would refuse, said where the person can still see the control. */}
+      {problem && <p className="px-2 pb-1 text-xs text-destructive">{problem}</p>}
     </div>
   )
 }

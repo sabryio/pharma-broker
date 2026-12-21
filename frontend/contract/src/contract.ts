@@ -61,13 +61,20 @@ export const PageInput = z.object({
 })
 
 /** What a list of messages can be narrowed by. */
-export const MessageFilter = z.object({
-  search: z.string().optional(),
-  status: z.enum(['all', 'processed', 'unprocessed', 'error']).optional(),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  sort: z.enum(['asc', 'desc']).optional(),
-})
+export const MessageFilter = z
+  .object({
+    search: z.string().optional(),
+    status: z.enum(['all', 'processed', 'unprocessed', 'error']).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sort: z.enum(['asc', 'desc']).optional(),
+  })
+  // Both are `yyyy-mm-dd`, so the comparison is the calendar order. An inverted range is a mistake
+  // rather than an empty shop, and the server answering an empty page for it is how it reads as one.
+  .refine((filter) => !filter.from || !filter.to || filter.from <= filter.to, {
+    message: 'The start date is after the end date',
+    path: ['from'],
+  })
 
 /** One decision a person made in this app, as the server recorded it. */
 /** The dashboard's counts, every one of them computed from the tables the lists read. */
