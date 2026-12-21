@@ -25,6 +25,13 @@ pub struct Match {
     pub status: MatchStatus,
     pub reviewed_at: Option<Timestamp>,
     pub notes: Option<String>,
+    /// The exact question the model was asked when it proposed this pair.
+    pub asked: Option<String>,
+    /// The model's reply, verbatim, before it was parsed.
+    pub answer: Option<String>,
+    /// Which model answered, and which prompt asked.
+    pub model: Option<String>,
+    pub prompt_version: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

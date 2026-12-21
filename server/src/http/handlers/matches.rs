@@ -229,7 +229,7 @@ pub async fn run(
                 })
                 .collect();
 
-            let Ok(suggestions) = crate::services::match_parser::choose(
+            let Ok(answer) = crate::services::match_parser::choose(
                 bodies.get(&offer.message_id).map(String::as_str).unwrap_or_default(),
                 &crate::services::aliases::resolve(&canonical, &offer.medication_name),
                 &candidates,
@@ -241,7 +241,7 @@ pub async fn run(
                 continue;
             };
 
-            for suggestion in suggestions {
+            for suggestion in answer.suggestions.iter() {
                 if existing
                     .iter()
                     .any(|matched| matched.offer_id == offer.id && matched.request_id == suggestion.post_id)
@@ -254,10 +254,16 @@ pub async fn run(
                 // and it never could answer a second worker. Losing that race is not a failure to
                 // report: the pairing is there, which is what the run wanted. Anything else is real
                 // and goes back to the caller.
+                // The pairing carries the question and the answer that produced it, so a reviewer can
+                // read why this pair was made instead of taking a number's word for it.
                 match create!(Match {
                     offer_id: offer.id,
                     request_id: suggestion.post_id,
-                    reason: Some(suggestion.reason),
+                    reason: Some(suggestion.reason.clone()),
+                    asked: Some(answer.asked.clone()),
+                    answer: Some(answer.answer.clone()),
+                    model: Some(answer.model.clone()),
+                    prompt_version: Some(answer.prompt_version.to_owned()),
                 })
                 .await
                 {

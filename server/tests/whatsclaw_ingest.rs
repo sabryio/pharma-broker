@@ -898,6 +898,108 @@ async fn the_matcher_stores_the_pairing_and_the_reason_the_model_gave(app: Appli
     assert_eq!(stored_reason, reason, "the reason is the model's own words");
 }
 
+/// The pairing carries the question and the answer that produced it.
+///
+/// Reproducibility here is not determinism. A reviewer reproduces the decision by reading what the
+/// model was shown and what it said, which is what a shop needs when it asks why two posts are
+/// together - not the ability to run the same function twice and get the same integer. Red if the
+/// basis is dropped: the pairing would keep its reason sentence and stay unexplainable, and a reparse
+/// would move the ground under it with nothing recording what it had been.
+#[laravel::test]
+async fn a_pairing_carries_the_question_and_the_answer_that_made_it(app: Application) {
+    let user = signed_in().await;
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-210", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-211", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    let reason = "نفس الدوا بنفس التركيز، والكمية تكفي";
+    let reply = json!([{ "post_id": request_id, "reason": reason }]).to_string();
+    let _matcher = model_says(&reply);
+
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1);
+
+    let (asked, answer, model, prompt_version): (String, String, String, String) =
+        laravel::db::transaction(async |tx| {
+            let rows = tx
+                .query(laravel::db::AssertSqlSafe(
+                    "select asked, answer, model, prompt_version from matches limit 1".to_owned(),
+                ))
+                .select()
+                .await?;
+
+            let row = rows.first().expect("one match");
+
+            Ok((
+                row.try_get::<String>("asked")?,
+                row.try_get::<String>("answer")?,
+                row.try_get::<String>("model")?,
+                row.try_get::<String>("prompt_version")?,
+            ))
+        })
+        .await
+        .unwrap();
+
+    // The question is the one the model was actually asked, verbatim: the offer's own words and the
+    // candidate it was offered, not a description rebuilt from tables that have moved since.
+    assert!(
+        asked.contains("متوفر اوجمنتين 20 علبه"),
+        "the post the model read is in the question: {asked}"
+    );
+    assert!(
+        asked.contains("اوجمنتين"),
+        "the candidate it was offered is in the question: {asked}"
+    );
+    assert_eq!(
+        answer, reply,
+        "the raw reply is kept as it came back, before it was parsed"
+    );
+    assert_eq!(prompt_version, "match-v1", "the pairing says which prompt asked");
+    assert!(!model.trim().is_empty(), "the pairing says which model answered");
+}
+
 /// A pairing the decoder cannot read is skipped and counted, and a re-suggested pair is already paired.
 ///
 /// Red if `run` decodes the pairings as a set - one refused value then answers a single error and

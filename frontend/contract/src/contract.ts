@@ -310,6 +310,13 @@ export const MatchRow = z.object({
   status: z.enum(['pending', 'confirmed', 'rejected']),
   reviewed_at: z.string().nullish(),
   notes: z.string().nullish(),
+  // What the model was shown and what it answered, kept with the pairing it produced. Nullish because
+  // a pairing made before this record existed has neither, and a screen must be able to say so rather
+  // than print an empty box where the question was.
+  asked: z.string().nullish(),
+  answer: z.string().nullish(),
+  model: z.string().nullish(),
+  prompt_version: z.string().nullish(),
   created_at: z.string(),
   updated_at: z.string(),
   offer: Offer.nullish(),

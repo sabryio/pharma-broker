@@ -16,6 +16,15 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("status").default("pending");
             table.timestamp("reviewed_at").nullable();
             table.string("notes").nullable();
+            // What the model was shown and what it answered, verbatim, beside the pairing it produced.
+            // Not a score and not a cache: it is the record of the question and the answer, which is
+            // what makes a decision reproducible by reading it. `asked` is the exact user message and
+            // `answer` the raw reply, both kept before parsing, and together they are the only record
+            // of what was read at the time - a reparse changes the reading underneath.
+            table.text("asked").nullable();
+            table.text("answer").nullable();
+            table.string("model").nullable();
+            table.string("prompt_version").nullable();
             table.timestamps();
 
             table.unique(["offer_id", "request_id"]);

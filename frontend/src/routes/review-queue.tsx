@@ -119,6 +119,40 @@ function MatchReview({ match }: { match: MatchRow }) {
             {strength(match.request?.concentration)}
           </p>
           <p className="text-xs text-muted-foreground">{match.reason ?? 'no reason given'} · paired {formatDateTime(match.created_at)}</p>
+          {/* The question and the answer, verbatim, behind a disclosure: a reviewer who wants to know
+              why these two posts are together can read what the model was shown and what it said.
+              A pairing made before this record existed has neither, and says so rather than showing an
+              empty box where the question should be. */}
+          {match.asked || match.answer ? (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-xs text-muted-foreground">
+                What the model was shown{match.prompt_version ? ` · ${match.prompt_version}` : ''}
+                {match.model ? ` · ${match.model}` : ''}
+              </summary>
+              <div className="mt-2 space-y-2">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Asked</p>
+                  {/* `dir="ltr"` because the question is JSON: an Arabic post inside a right-to-left
+                      paragraph reorders the brackets and makes the structure unreadable, which is the
+                      opposite of what this block is for. */}
+                  <pre dir="ltr" className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-secondary/40 p-2 text-xs text-foreground">
+                    {match.asked ?? 'not recorded for this pairing'}
+                  </pre>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Answered</p>
+                  {/* `dir="ltr"` because the question is JSON: an Arabic post inside a right-to-left
+                      paragraph reorders the brackets and makes the structure unreadable, which is the
+                      opposite of what this block is for. */}
+                  <pre dir="ltr" className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-secondary/40 p-2 text-xs text-foreground">
+                    {match.answer ?? 'not recorded for this pairing'}
+                  </pre>
+                </div>
+              </div>
+            </details>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">The question and answer behind this pairing were not recorded.</p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={() => decide('confirmed')} disabled={review.isPending}>
