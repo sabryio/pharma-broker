@@ -69,6 +69,34 @@ function Requests() {
           </Link>
         ),
       }),
+      // What the post stated about how many, and the sentence it came from. A quantity is a fact the
+      // shop wrote in the message, so it is shown rather than kept in a reading nobody opens - and the
+      // matcher is never given it, because a decision that works does not need a factor nobody has
+      // shown improves it.
+      columnHelper.display({
+        id: 'quantity',
+        header: 'Quantity',
+        cell: (info) => {
+          const row = info.row.original
+          const shown = [row.quantity, row.unit].filter(Boolean).join(' ')
+
+          if (!shown) {
+            return <span className="text-sm text-muted-foreground">not stated</span>
+          }
+
+          return (
+            <div>
+              <span className="font-medium text-foreground">{shown}</span>
+              {row.quantity_text && (
+                <span className="mt-1 block text-xs text-muted-foreground">“{row.quantity_text}”</span>
+              )}
+              {row.reading_source === 'fallback' && (
+                <span className="mt-1 block text-xs text-amber">read without a model</span>
+              )}
+            </div>
+          )
+        },
+      }),
       columnHelper.accessor('status', {
         header: 'Status',
         cell: (info) => {

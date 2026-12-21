@@ -13,6 +13,11 @@ use laravel::db::AssertSqlSafe;
 /// string is a price the shop wrote and left blank, and nothing downstream could tell the two apart.
 #[derive(Clone, Default)]
 pub struct Terms {
+    /// Who read these values: the model, or the fallback reader that runs when the model is not
+    /// configured or does not answer. The distinction a screen needs is not "parsed or typed" - nothing
+    /// lets a person type these yet - but "read by the model" and "read without one", because the two
+    /// are trusted differently and a value with no marker is indistinguishable from a verified one.
+    pub reading_source: Option<String>,
     pub quantity: Option<String>,
     pub unit: Option<String>,
     pub price: Option<String>,
@@ -27,6 +32,7 @@ impl Terms {
     /// Puts all eight fields on a row of an answer, present or not, so a screen reads one shape.
     pub fn insert_into(&self, object: &mut serde_json::Map<String, serde_json::Value>) {
         for (key, value) in [
+            ("reading_source", &self.reading_source),
             ("quantity", &self.quantity),
             ("unit", &self.unit),
             ("price", &self.price),
@@ -55,7 +61,7 @@ pub async fn terms_for(table: &str, ids: &[i64]) -> laravel::Result<std::collect
 
     let placeholders = ids.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
     let sql = format!(
-        "select p.id as post_id, r.quantity, r.unit, r.price, r.expiry, \
+        "select p.id as post_id, r.source as reading_source, r.quantity, r.unit, r.price, r.expiry, \
                 r.quantity_text, r.unit_text, r.price_text, r.expiry_text \
          from {table} p join message_readings r on r.id = p.reading_id \
          where p.id in ({placeholders})"
@@ -78,6 +84,7 @@ pub async fn terms_for(table: &str, ids: &[i64]) -> laravel::Result<std::collect
         stated.insert(
             post_id,
             Terms {
+                reading_source: row.try_get("reading_source")?,
                 quantity: row.try_get("quantity")?,
                 unit: row.try_get("unit")?,
                 price: row.try_get("price")?,

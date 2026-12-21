@@ -898,6 +898,107 @@ async fn the_matcher_stores_the_pairing_and_the_reason_the_model_gave(app: Appli
     assert_eq!(stored_reason, reason, "the reason is the model's own words");
 }
 
+/// A post's stated quantity reaches the page, and the pairing never sees it as a field.
+///
+/// Two claims, and the second is the one worth testing. The quantity is stored on the reading with the
+/// words it came from and the marker saying who read it, so a shop asking "how many" gets the number
+/// that was already in the post. And the matcher is not given it: the question it sends names the post,
+/// the medication and the concentration, and no quantity key - so a quantity can be shown and corrected
+/// without becoming a factor in a decision that currently works.
+#[laravel::test]
+async fn a_stated_quantity_reaches_the_page_and_never_the_matcher(app: Application) {
+    let user = signed_in().await;
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({
+                    "kind": "offer",
+                    "medication_name": "اوجمنتين",
+                    "concentration": "1جم",
+                    "quantity": "20",
+                    "unit": "علبه",
+                    "quantity_text": "20 علبه",
+                    "confidence": 90
+                }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "اوجمنتين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-220", "متوفر اوجمنتين 1جم - 20 علبه - 95"),
+            ("wamid-221", "محتاج اوجمنتين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    // The page gets the number, the word for it, the sentence it came from, and who read it.
+    let offers = app.get("/api/offers").acting_as(&user).await.assert_ok().json();
+    let row = &offers["data"][0];
+
+    assert_eq!(row["quantity"], "20", "the stated quantity reaches the page: {row}");
+    assert_eq!(row["unit"], "علبه");
+    assert_eq!(row["quantity_text"], "20 علبه");
+    assert_eq!(row["reading_source"], "model", "the row says who read it: {row}");
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    let _matcher = model_says(&json!([{ "post_id": request_id, "reason": "same medication" }]).to_string());
+
+    app.post("/api/matches/run")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_path("added", 1);
+
+    let asked: String = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe(
+                "select asked from matches limit 1".to_owned(),
+            ))
+            .select()
+            .await?;
+
+        rows.first().expect("one match").try_get::<String>("asked")
+    })
+    .await
+    .unwrap();
+
+    assert!(
+        asked.contains("متوفر اوجمنتين"),
+        "the question carries the post: {asked}"
+    );
+    assert!(
+        !asked.contains("\"quantity\""),
+        "the matcher is given no quantity field to score on: {asked}"
+    );
+}
+
 /// The pairing carries the question and the answer that produced it.
 ///
 /// Reproducibility here is not determinism. A reviewer reproduces the decision by reading what the

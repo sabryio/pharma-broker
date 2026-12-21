@@ -99,6 +99,29 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### Quantity is kept, shown, and not scored (2026-12-21)
+
+The reader already extracted it: `quantity`, `unit` and `quantity_text` are on every reading, next to the
+price and the expiry, and `http/terms.rs` puts all of them on every offer and request row. The fact was
+in the tree and the screens did not show it, so a shop asking "how many" got nothing from a number the
+post had already stated.
+
+What changed: the offer and request tables carry a Quantity column - "20 علبه" with the sentence it was
+taken from underneath, "not stated" when the post stated none, and "read without a model" when the
+fallback reader produced it. The marker is the reading's own `source`, surfaced as `reading_source`,
+because the distinction this app has is not "parsed or typed" - nothing lets a person type these yet -
+but "read by the model" and "read without one", and a value with no marker is indistinguishable from a
+checked one.
+
+Not scored, and proved so rather than asserted: the matcher's question carries the post, the medication
+and the concentration, and no quantity key. The case reads the stored `asked` from a real run and fails
+if `"quantity"` appears in it. That is the honest limit of the claim too - the model reads the post text,
+and "20 علبه" is in that text, so the number is visible to it; what it is not given is a field to score.
+
+The seeder was lying about its own posts and is fixed in the same pass: five of its readings denied a
+quantity their own message text plainly stated, so the column would have read "not stated" under a post
+saying 20 علبه. Not invented data - the readings now state what the posts in that same file state.
+
 ### The groups sync: a renamed group is corrected, and the screen says what changed (2026-12-21)
 
 The chats table keeps the name a group had when its first message arrived, on purpose - an old message

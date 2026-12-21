@@ -199,6 +199,10 @@ export const Offer = z.object({
   // post that named no price answers null, never an empty string, so the card can tell "the shop
   // stated no price" from "the reading predates the field".
   quantity: z.string().nullish(),
+  // Who read these values: the model, or the fallback reader that runs without one. Not "parsed or
+  // typed" - nothing lets a person type them yet - and a value with no marker is indistinguishable
+  // from one that was checked.
+  reading_source: z.string().nullish(),
   unit: z.string().nullish(),
   price: z.string().nullish(),
   expiry: z.string().nullish(),
@@ -224,6 +228,10 @@ export const Request = z.object({
   // post that named no price answers null, never an empty string, so the card can tell "the shop
   // stated no price" from "the reading predates the field".
   quantity: z.string().nullish(),
+  // Who read these values: the model, or the fallback reader that runs without one. Not "parsed or
+  // typed" - nothing lets a person type them yet - and a value with no marker is indistinguishable
+  // from one that was checked.
+  reading_source: z.string().nullish(),
   unit: z.string().nullish(),
   price: z.string().nullish(),
   expiry: z.string().nullish(),

@@ -62,6 +62,12 @@ export type Offer = Pick<OfferRow, 'created_at' | 'updated_at' | 'status'> & {
   medication: string
   form: string | null
   concentration: string | null
+  /** How many the post stated, in the word it used, and the sentence it came from. */
+  quantity: string | null
+  unit: string | null
+  quantity_text: string | null
+  /** Who read it: `model`, or `fallback` when no model was configured or answered. */
+  reading_source: string | null
   /** Nothing computes urgency: `null` means no one assessed it, which is not "Normal". */
   urgency_level: UrgencyLevel | null
   expiry_info: string | null
@@ -86,6 +92,12 @@ export type Request = Pick<RequestRow, 'created_at' | 'updated_at' | 'status'> &
   medication: string
   form: string | null
   concentration: string | null
+  /** How many the post stated, in the word it used, and the sentence it came from. */
+  quantity: string | null
+  unit: string | null
+  quantity_text: string | null
+  /** Who read it: `model`, or `fallback` when no model was configured or answered. */
+  reading_source: string | null
   /** Nothing computes urgency: `null` means no one assessed it, which is not "Normal". */
   urgency_level: UrgencyLevel | null
   expiry_requirement: string | null
