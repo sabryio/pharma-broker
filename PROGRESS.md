@@ -233,9 +233,18 @@ resolution.
   seven enum-to-screen sites still get fixed, because a raw `pending` is a server code reaching a
   screen with no words around it, which reads as unfinished in any language. The count below is kept
   as the measure of what an Arabic UI would cost, not as a task.
-- `current_timestamp` in three more handlers (see slice 2j): `curation.rs`, `priority_medications.rs`
-  and `weights.rs` write zone-less timestamps. Harmless until one of those columns is shown; the fix
-  is binding `laravel::now().timestamp()`.
+- ~~`current_timestamp` in three more handlers: `curation.rs`, `priority_medications.rs` and
+  `weights.rs` write zone-less timestamps.~~ Checked on 21 December, and the line was wrong in three
+  ways. There is no `current_timestamp` left anywhere in `server/src` - the only mentions are the
+  comments saying why not; `curation.rs` and `priority_medications.rs` bind `laravel::now().timestamp()`
+  (curation.rs:134, priority_medications.rs:140); and there is no `weights.rs` in this tree at all, so
+  the third site never existed to fix. What is true is narrower and worth keeping: SQLite stores these
+  columns as zone-less text ("2026-12-21 11:52:53", UTC), and every read goes through the model's
+  timestamp type, which reads that text as UTC and hands the browser `...Z`. So no screen shows a wrong
+  time today, and the row that reaches a person carries its zone -
+  `a_created_row_hands_the_browser_a_timestamp_with_its_zone` pins that on the wire. What would break
+  it is a column or model field that became a plain string, which is what `audit_events` does on
+  purpose because it writes the zone into the text itself.
 - A strings layer, if the shop ever asks for Arabic. Counted on 17 December
   over the 188 files in `frontend/src` (tests excluded): 480 occurrences of English UI text in JSX and
   in label/placeholder/title/aria-label props, collapsing to 381 distinct strings, plus 171 single-word

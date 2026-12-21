@@ -760,3 +760,32 @@ async fn the_session_answer_carries_the_gateways_own_status(app: Application) {
     // status is "unreachable" - a fact of its own, not a guess at disconnected.
     response.assert_json_path("whatsclaw_status", "unreachable");
 }
+
+/// A created row's timestamp reaches the browser with its zone on it.
+///
+/// What this pins is the wire, not the write, and the difference is worth stating. SQLite stores these
+/// columns as zone-less text ("2026-12-21 11:52:53", UTC), and that is the driver's business: every
+/// read goes through the model's timestamp type, which reads the text as UTC and hands the browser
+/// `...Z`. So nothing on a screen is two hours early today, and the row that reaches a person carries
+/// a zone. What would break is a column or model field that became a plain string - the way
+/// `audit_events` stores its own `created_at`, deliberately, because that one is written as a string
+/// with its zone - and this case fails the moment a created row starts arriving as one.
+#[laravel::test]
+async fn a_created_row_hands_the_browser_a_timestamp_with_its_zone(app: Application) {
+    let user = signed_in().await;
+
+    app.post("/api/medications")
+        .header("content-type", "application/json")
+        .body(json!({ "name": "لوسك", "form": "كبسول" }).to_string())
+        .acting_as(&user)
+        .await
+        .assert_ok();
+
+    let body = app.get("/api/medications").acting_as(&user).await.assert_ok().json();
+    let created = body["data"][0]["created_at"].as_str().expect("a created_at on the row");
+
+    assert!(
+        created.ends_with('Z') || created.contains("+00:00") || created.contains("-00:00"),
+        "created_at reached the browser without a zone: {created}"
+    );
+}
