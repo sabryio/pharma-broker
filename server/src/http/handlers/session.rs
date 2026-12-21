@@ -8,7 +8,7 @@
 use laravel::prelude::*;
 
 use crate::models::User;
-use crate::services::whatsclaw_status::{self, Liveness};
+use crate::services::whatsclaw_status;
 
 /// The signed-in user's own name and address, as the session holds them.
 pub async fn show(
@@ -20,19 +20,32 @@ pub async fn show(
     // how a dropped session came to offer replies it could not send.
     let whatsclaw_configured = !config.base_url.trim().is_empty() && !config.session_key.trim().is_empty();
 
-    let whatsclaw_status = if whatsclaw_configured {
-        match whatsclaw_status::probe(&config.base_url, &config.session_key).await {
-            Some(status) => status,
-            // Not a status: the gateway did not answer. The screen says that rather than pretending
-            // the session is down, because the two need different things from the person reading it.
-            None => match Liveness::Unreachable {
-                Liveness::Unreachable => "unreachable".to_owned(),
-                Liveness::Live => unreachable!(),
-                Liveness::NotLive => unreachable!(),
-            },
-        }
+    // The probe answers for the present; the stored event answers for what happened and why. Asking
+    // the gateway on every page was the only source before, so a session that dropped mid-morning
+    // read "connected" until a reload happened to fail - while the event that said so had already
+    // arrived and been thrown away.
+    let (whatsclaw_status, reason, recorded_at, source) = if whatsclaw_configured {
+        let probed = whatsclaw_status::probe(&config.base_url, &config.session_key).await;
+        let stored = crate::services::session_state::stored().await.unwrap_or_else(|error| {
+            tracing::error!(%error, "the stored session state could not be read");
+
+            None
+        });
+
+        let fact = crate::services::session_state::resolve(
+            stored.map(crate::services::session_state::Held::from),
+            probed.as_deref(),
+            laravel::now().timestamp(),
+        );
+
+        (
+            fact.status,
+            fact.reason,
+            fact.recorded_at.map(|at| at.to_string()),
+            fact.source,
+        )
     } else {
-        "unconfigured".to_owned()
+        ("unconfigured".to_owned(), None, None, "none".to_owned())
     };
 
     Json(serde_json::json!({
@@ -40,5 +53,11 @@ pub async fn show(
         "email": user.email,
         "whatsclaw_configured": whatsclaw_configured,
         "whatsclaw_status": whatsclaw_status,
+        // Why the session dropped, in the gateway's words, when it said. Absent is a fact too: a
+        // gateway that drops without a reason is not a gateway that dropped for no reason.
+        "whatsclaw_reason": reason,
+        // When the fact was recorded, so a screen can say how old it is rather than implying "now".
+        "whatsclaw_since": recorded_at,
+        "whatsclaw_source": source,
     }))
 }

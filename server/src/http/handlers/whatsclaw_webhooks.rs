@@ -118,15 +118,30 @@ pub async fn store(request: Request) -> laravel::Result<laravel::http::Response>
             Ok(accepted(json!({ "status": "ignored", "delivery": delivery.id })))
         }
         "session.connected" => {
-            tracing::info!(
-                session_id = delivery.session_id.as_deref().unwrap_or(""),
-                "whatsclaw session connected"
-            );
+            let session_id = delivery.session_id.as_deref().unwrap_or("");
+
+            // The event is the only place the gateway says *why*, and until it was stored here it was
+            // a log line: a shop whose session dropped read "connected" until a page reload happened
+            // to fail its probe. A failure to store is logged rather than turned into a 500 - the
+            // gateway would retry the delivery, and the retry would store it.
+            if let Err(error) = crate::services::session_state::record(session_id, "connected", None, "event").await {
+                tracing::error!(%error, session_id, "the session state could not be stored");
+            }
+
+            tracing::info!(session_id, "whatsclaw session connected");
 
             Ok(accepted(json!({ "status": "accepted" })))
         }
         "session.disconnected" => {
             let reason = delivery.data.get("reason").and_then(|value| value.as_str());
+
+            let session_id = delivery.session_id.as_deref().unwrap_or("");
+
+            if let Err(error) =
+                crate::services::session_state::record(session_id, "disconnected", reason, "event").await
+            {
+                tracing::error!(%error, session_id, "the session state could not be stored");
+            }
 
             match classify_disconnect(reason) {
                 DisconnectAction::NeedsHuman => tracing::error!(

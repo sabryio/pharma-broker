@@ -9,6 +9,7 @@ mod offer;
 mod participant;
 mod priority_medication;
 mod request;
+mod session_state;
 mod user;
 mod webhook_inbox;
 
@@ -23,5 +24,6 @@ pub use offer::{Offer, OfferStatus};
 pub use participant::Participant;
 pub use priority_medication::PriorityMedication;
 pub use request::{Request, RequestStatus};
+pub use session_state::SessionState;
 pub use user::{User, UserFactory};
 pub use webhook_inbox::WebhookInbox;

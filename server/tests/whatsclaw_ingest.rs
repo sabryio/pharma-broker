@@ -2907,6 +2907,45 @@ async fn a_group_name_the_provider_knows_is_stored(app: Application) {
     assert_eq!(stored.as_deref(), Some("صيدليات الجيزة"));
 }
 
+/// A dropped session is remembered, with the reason the gateway gave.
+///
+/// The event used to be classified, logged and answered 202 with nothing stored, so every screen went
+/// on asking `GET /api/status` and a shop whose session dropped mid-morning read "connected" until a
+/// reload happened to fail. Red if the handler stops storing: the endpoint would fall back to the
+/// probe, which cannot answer in this test, and report "unreachable" instead of what happened.
+#[laravel::test]
+async fn a_dropped_session_is_remembered_with_the_reason_the_gateway_gave(app: Application) {
+    let body = json!({
+        "id": "delivery-session-1",
+        "type": "session.disconnected",
+        "created_at": "2026-12-21T12:00:00Z",
+        "session_id": "sess_1",
+        "data": { "reason": "logged_out" },
+    })
+    .to_string();
+
+    app.post("/webhooks/whatsclaw")
+        .header("content-type", "application/json")
+        .header("x-whatsclaw-signature", signature(SECRET, &body))
+        .header("x-whatsclaw-timestamp", timestamp_now())
+        .header("x-whatsclaw-event", "session.disconnected")
+        .header("x-whatsclaw-delivery", "delivery-session-1")
+        .body(body)
+        .await
+        .assert_ok();
+
+    let user = signed_in().await;
+    let session = app.get("/api/session").acting_as(&user).await.assert_ok().json();
+
+    assert_eq!(session["whatsclaw_status"], "disconnected");
+    assert_eq!(session["whatsclaw_reason"], "logged_out");
+    assert_eq!(session["whatsclaw_source"], "event");
+    assert!(
+        session["whatsclaw_since"].as_str().is_some(),
+        "the screen cannot say how old a fact with no time is: {session}"
+    );
+}
+
 /// A post from a group nobody named still says where it came from.
 ///
 /// The list of groups behind an offer is built from the chats the messages belong to, and it used to

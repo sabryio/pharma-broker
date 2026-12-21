@@ -124,6 +124,38 @@ app, with an empty group name, read into an offer by the stand-in model, and the
 `seen in Unknown group` beside rows that carry the real name. The 19 December capture this replaced was
 lost with `/downloads`; this one is in the repository, which is where pictures that matter belong.
 
+### A dropped session is remembered rather than re-probed (2026-12-21)
+
+`session.connected` and `session.disconnected` arrived as webhooks, were classified, logged and answered
+2xx with nothing stored. Every screen that wanted the session asked `GET /api/status` on the spot with
+an 800 ms timeout, so a shop whose session dropped mid-morning read "connected" until a page reload
+happened to fail its probe - while the event that said exactly what happened, with the reason, had
+already been received and thrown away.
+
+Now `session_states` holds one row per session id: the last status the gateway reported, the reason it
+gave, when, and whether that came from an event or from a probe. `/api/session` answers from that store
+when the gateway does not answer, and carries `whatsclaw_reason`, `whatsclaw_since` and
+`whatsclaw_source` so a screen can say what happened and how old the fact is instead of implying "now".
+
+Two questions settled inside it:
+
+- **What a probe is still for.** The probe is the present and the store is the record. Where they agree,
+  the store's reason and time are shown. Where the probe says `connected` and the store says
+  `disconnected`, the probe wins about the present and the stored reason is dropped rather than shown
+  against a status it no longer explains: a session that came back without an event is a fact, not a
+  contradiction to resolve in favour of the older of the two. A probe that fails changes nothing; it
+  cannot, and the store answers with its own age attached.
+- **What a probe does not do.** It does not write. The store is what the gateway said, and a probe that
+  recorded itself would blur the two sources the row exists to keep apart.
+
+Cases: `a_dropped_session_is_remembered_with_the_reason_the_gateway_gave` end to end through the
+webhook and the endpoint, red-proved by deleting the store call - the endpoint then answered
+`unreachable` where the event had said `disconnected`; and five cases in `tests/session_state.rs` for
+the rule itself, including the disagreement.
+
+Not done, and it is the second slice: `GET /api/stream` is the recovery path for events missed while
+the server was down, which is the one thing a webhook cannot do.
+
 ## Next, in order
 
 1. **Raw messages module** - list, detail, delete (409 behind an offer or a request), re-read and

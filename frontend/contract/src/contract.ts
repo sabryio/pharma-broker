@@ -512,6 +512,12 @@ export const contract = {
           email: z.string(),
           whatsclaw_configured: z.boolean(),
           whatsclaw_status: z.string(),
+          // Why the session dropped, in the gateway's own words, when it said. Null is a fact too.
+          whatsclaw_reason: z.string().nullable(),
+          // When that was, so a screen can say how old the fact is instead of implying "now".
+          whatsclaw_since: z.string().nullable(),
+          // `event` when the gateway told us, `probe` when asking found it out, `none` when neither.
+          whatsclaw_source: z.string(),
         }),
       ),
   },
