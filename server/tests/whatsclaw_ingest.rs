@@ -2083,6 +2083,135 @@ async fn the_medications_list_shows_the_rows_it_can_read_and_names_the_one_it_ca
         .assert_json_path("total", 2);
 }
 
+/// The people list shows the rows it can read and names the one it cannot.
+///
+/// Red if the list goes back to decoding the page as a set: one value the reader refuses fails the
+/// request, and the shop is told it knows nobody.
+#[laravel::test]
+async fn the_people_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let broken = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for (jid, number) in [
+            ("201000000501@s.whatsapp.net", "201000000501"),
+            ("201000000502@s.whatsapp.net", "201000000502"),
+        ] {
+            tx.query(AssertSqlSafe(
+                "insert into participants (jid, number, created_at, updated_at) \
+                 values (?, ?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(jid.to_owned())
+            .bind(number.to_owned())
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "update participants set created_at = 'not-a-time' \
+             where id = (select max(id) from participants)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let rows = tx
+            .query(AssertSqlSafe("select max(id) as id from participants".to_owned()))
+            .select()
+            .await?;
+
+        Ok(rows
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0))
+    })
+    .await
+    .unwrap();
+
+    app.get("/api/participants")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        // The count is the table's, not the rows that decoded: the person is still in the shop's data.
+        .assert_json_path("total", 2);
+}
+
+/// The aliases of one medication show the rows they can read and name the one they cannot.
+///
+/// Red if the list goes back to decoding the page as a set: one unreadable spelling fails the request,
+/// and the curator is told this medication has no other names.
+#[laravel::test]
+async fn the_alias_list_shows_the_rows_it_can_read_and_names_the_one_it_cannot(app: Application) {
+    let user = signed_in().await;
+
+    let (master, broken) = laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into master_medications (name, created_at, updated_at) \
+             values ('اوجمنتين', '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let master = tx
+            .query(AssertSqlSafe("select max(id) as id from master_medications".to_owned()))
+            .select()
+            .await?
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0);
+
+        for alias in ["Augmentin", "اوجمنتين 1جم"] {
+            tx.query(AssertSqlSafe(
+                "insert into medication_aliases (alias, master_medication_id, created_at, updated_at) \
+                 values (?, ?, '2026-12-17T12:00:00Z', '2026-12-17T12:00:00Z')"
+                    .to_owned(),
+            ))
+            .bind(alias.to_owned())
+            .bind(master)
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "update medication_aliases set created_at = 'not-a-time' \
+             where id = (select max(id) from medication_aliases)"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        let broken = tx
+            .query(AssertSqlSafe("select max(id) as id from medication_aliases".to_owned()))
+            .select()
+            .await?
+            .first()
+            .map(|row| row.try_get::<i64>("id"))
+            .transpose()?
+            .unwrap_or(0);
+
+        Ok((master, broken))
+    })
+    .await
+    .unwrap();
+
+    app.get(format!("/api/medications/{master}/aliases"))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_json_count_at("data", 1)
+        .assert_json_path("unreadable.0", broken)
+        .assert_json_path("total", 2);
+}
+
 /// The groups list shows the conversations it can read and names the one it cannot.
 ///
 /// Red if the list goes back to `paginate`: one unreadable conversation fails the page, and the shop
