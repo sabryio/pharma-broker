@@ -1183,11 +1183,11 @@ async fn the_priority_and_message_mutations_are_recorded_and_a_deleted_message_s
         .assert_ok();
 
     // A message with no reading behind it, so the delete is allowed rather than refused with 409.
+    // No fake is installed on purpose: a reading that succeeds turns this message into an offer, the
+    // offer makes it load-bearing, and the delete then answers 409 - which is a race between the
+    // reading and the delete, not a fact about the test. With the model unreachable the delivery is
+    // stored and read by nobody, which is the state this case is about.
     let message_id = {
-        let _reads = model_reads(&[(
-            "متوفر",
-            json!({ "kind": "offer", "medication_name": "لوسك", "confidence": 80 }),
-        )]);
         let body = delivery("wamid-900", "متوفر لوسك 20 علبه");
 
         app.post("/webhooks/whatsclaw")

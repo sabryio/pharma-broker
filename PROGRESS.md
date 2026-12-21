@@ -121,8 +121,20 @@ it is merged into `develop`, pushed, verified on the remote, and its branch is d
    line. Corrected while doing it: this item used to name an alias *removal* and a *merge* among the
    mutations; neither exists as a route, so neither was built to match the sentence.
 9. **Dashboard stats** - one stats procedure behind `getStats`, then the dashboard's counters.
-10. **API auth and serving** - the decision about how the SPA is served, session guard on `/api/*`,
-    and the login screen the SPA uses. Done means: an unauthenticated request to `/api/*` is refused.
+10. **API auth and serving** - done (2026-12-21). The decision: the SPA is a separate build served by
+    Vite (`npm run dev` on :3000, or `vite preview` on :4173), which proxies `/api`, `/login` and
+    `/logout` to the server; the server owns the session cookie, renders `/login` itself, and the
+    app's own client sends a 401 to `/login?next=` (frontend/src/api/contract.ts). Done means an
+    unauthenticated request to `/api/*` is refused, and it is:
+    `every_api_route_answers_401_without_a_session` walks the oRPC contract's declared routes and
+    asserts 401 on every one, with a guard that the set is not empty. The half that was not done, and
+    is now: the server says why it cannot start. Started from the wrong directory, every page
+    answered 500 "the view `app` doesn't exist"; an `APP_KEY` of the wrong shape answered "isn't
+    valid base64" and then "43 bytes, but AES-256-CBC needs 32", neither naming the variable; a `Host`
+    that is not `APP_URL`'s authority answered a bare 400 everywhere but `/up`. `startup::preflight`
+    now refuses `serve` with a sentence naming the directory, the variable and the shape, prints the
+    host it will answer for, and leaves every other command alone so `key:generate` and `migrate` can
+    still be run from wherever the problem was noticed.
 11. **Frontend type debt** - the pre-existing `tsc` errors in the matches and review-queue components,
     closed by the matches module.
 

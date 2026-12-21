@@ -114,7 +114,7 @@ function Supervision() {
                       <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
                         {formatDateTime(event.created_at)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="whitespace-nowrap px-4 py-3">
                         {event.actor_name ?? <span className="text-muted-foreground">the system</span>}
                       </td>
                       <td className="px-4 py-3">{describeEvent(event)}</td>

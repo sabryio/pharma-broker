@@ -339,6 +339,21 @@ otherwise keep the old schema and report success.
 
 You need Rust 1.99+, Node 22+, and a model endpoint if you want posts read.
 
+Three things have to be right before a single page renders, and each one used to fail by naming
+something else:
+
+- **Start the server from `server/`**, not from the repository root. Views and migrations are found
+  relative to where it starts, so from the root every page answers 500 "the view `app` doesn't exist",
+  which reads like a missing template rather than a wrong directory.
+- **`APP_KEY` is 32 bytes**: either 32 characters, or `base64:` followed by base64 that decodes to 32.
+  `cargo run -- key:generate` writes one in the right shape. It is not `ENCRYPTION_KEY`, which is the
+  whatsclaw media key and does a different job.
+- **Requests are answered only for the authority in `APP_URL`.** Any other `Host` - including one a
+  proxy rewrote - gets a bare 400 with an empty body on every path except `/up`, which looks like a
+  broken router rather than a refused host.
+
+`serve` now checks the first two before it answers anything and says which one is wrong.
+
 ```sh
 # The server
 cd server
