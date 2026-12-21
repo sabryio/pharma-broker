@@ -99,6 +99,43 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### The dead-control sweep, and the harness that lied three times (2026-12-21)
+
+Every screen walked in a browser with real mouse presses, one press per distinct control, because a
+control whose handler is a no-op looks identical to a working one until it is pressed. Eleven screens
+and 154 distinct presses over 204 rendered controls (repeats skipped: a table renders the same Actions
+button on every row, and pressing the other twenty-four proves nothing the first did not). Login is the
+twelfth screen and is not pressed by the harness; it is exercised on every stack start, where the form
+posts, answers 302 and sets the session cookie every screen behind it depends on.
+
+**No dead control was found, and that sentence is worth less than it sounds.** The harness called three
+live controls dead, each for a different reason, and each was settled by pressing it by hand:
+
+- **View Details** in the raw-messages Actions menu. The menu-item pass used a script click, and Radix
+  menu items ignore those, so nothing fired. Pressed with a real mouse it opens the Message Details
+  dialog and the page grows by 230 characters. **A script click on a Radix menu item reports nothing,
+  and a harness rebuilt that way will believe it.**
+- **Rename** in the review queue. It opens an inline edit form, which replaces the row's text with
+  controls, so the row's text went 791 to 789 and a "did the text change by 40 characters" test saw
+  nothing. A control that reveals a form is not a control that does nothing.
+- **Copy Content**. It copies, and the toast it appeared to raise was the session strip's own persistent
+  notice, which sits in the same `role=status` list. Counting toasts by length attributes one control's
+  message to another.
+- Per-row checkboxes were measured against the first checkbox on the page rather than the one pressed,
+  so those results are not evidence either.
+
+The positives are the evidence: every Actions item does something when pressed properly - View Details
+opens the dialog, Reply refuses with the gateway sentence, Copy says "Content copied to clipboard",
+View Group navigates, Reprocess POSTs a reparse and queues, Delete asks before it deletes. `Run the
+matcher` fires and refuses honestly with no model configured. `Remove` on a priority DELETEs and says
+the medication itself is untouched.
+
+What the sweep did find was three controls that could not act and did not say why, fixed in `59a21fc`:
+"Add medication" and "Prioritise" now carry their reason beside them while they are disabled, and the
+eight icon-only paging arrows plus the sidebar collapse toggle have accessible names. `/groups` has no
+controls of its own at all - twelve and every one is navigation or the collapse button - which is the
+same fact as the screen existing and doing nothing, and it stays with the planning conversation.
+
 ### Group names that arrive late, and a group nobody named (2026-12-21)
 
 Two defects about a name the shop had and the app threw away or hid. `chat_for` returned an existing
