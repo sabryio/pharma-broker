@@ -145,14 +145,21 @@ function PriorityMedications() {
               selector={(state) => [state.canSubmit, state.isSubmitting, state.values.master_medication_id] as const}
             >
               {([canSubmit, isSubmitting, chosen]) => (
-                <Button type="submit" disabled={!canSubmit || isSubmitting || add.isPending || chosen === 0}>
-                  {isSubmitting || add.isPending ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Plus className="mr-2 h-4 w-4" />
+                <>
+                  <Button type="submit" disabled={!canSubmit || isSubmitting || add.isPending || chosen === 0}>
+                    {isSubmitting || add.isPending ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Plus className="mr-2 h-4 w-4" />
+                    )}
+                    Prioritise
+                  </Button>
+                  {/* Disabled until a medication is chosen, so it says which one thing is missing rather
+                      than leaving a dimmed button with no sentence next to it. */}
+                  {chosen === 0 && (
+                    <span className="self-center text-xs text-muted-foreground">Choose a medication to prioritise.</span>
                   )}
-                  Prioritise
-                </Button>
+                </>
               )}
             </form.Subscribe>
           </div>

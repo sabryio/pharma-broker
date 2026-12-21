@@ -229,14 +229,22 @@ export function CurationPanel() {
           </form.Field>
           <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting, state.values.name] as const}>
             {([canSubmit, isSubmitting, name]) => (
-              <Button type="submit" disabled={!canSubmit || isSubmitting || createMaster.isPending || !name.trim()}>
-                {isSubmitting || createMaster.isPending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Plus className="mr-2 h-4 w-4" />
+              <>
+                <Button type="submit" disabled={!canSubmit || isSubmitting || createMaster.isPending || !name.trim()}>
+                  {isSubmitting || createMaster.isPending ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Plus className="mr-2 h-4 w-4" />
+                  )}
+                  Add medication
+                </Button>
+                {/* A disabled button with nothing saying why is a control that looks deliberate and does
+                    nothing, which is the same defect as a dead one. The reason sits beside it, where the
+                    person is looking, and only while it is the reason. */}
+                {!name.trim() && (
+                  <span className="self-center text-xs text-muted-foreground">Type a medication name to add it.</span>
                 )}
-                Add medication
-              </Button>
+              </>
             )}
           </form.Subscribe>
         </div>

@@ -71,6 +71,8 @@ export function PaginationBar({
           variant="ghost"
           size="icon"
           className="h-7 w-7"
+          aria-label="First page"
+          title="First page"
           onClick={() => onPaginationChange({ ...pagination, pageIndex: 0 })}
           disabled={!canGoPrev}
         >
@@ -80,6 +82,8 @@ export function PaginationBar({
           variant="ghost"
           size="icon"
           className="h-7 w-7"
+          aria-label="Previous page"
+          title="Previous page"
           onClick={() =>
             onPaginationChange({
               ...pagination,
@@ -99,6 +103,8 @@ export function PaginationBar({
           variant="ghost"
           size="icon"
           className="h-7 w-7"
+          aria-label="Next page"
+          title="Next page"
           onClick={() =>
             onPaginationChange({
               ...pagination,
@@ -113,6 +119,8 @@ export function PaginationBar({
           variant="ghost"
           size="icon"
           className="h-7 w-7"
+          aria-label="Last page"
+          title="Last page"
           onClick={() =>
             onPaginationChange({ ...pagination, pageIndex: totalPages - 1 })
           }

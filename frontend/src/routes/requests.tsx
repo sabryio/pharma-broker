@@ -249,6 +249,8 @@ function Requests() {
                 <button
                   onClick={() => table.previousPage()}
                   disabled={!table.getCanPreviousPage()}
+                  aria-label="Previous page"
+                  title="Previous page"
                   className="p-2 rounded-lg bg-secondary text-foreground disabled:opacity-50 disabled:cursor-not-allowed hover:bg-secondary/80 transition-colors"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -259,6 +261,8 @@ function Requests() {
                 <button
                   onClick={() => table.nextPage()}
                   disabled={!table.getCanNextPage()}
+                  aria-label="Next page"
+                  title="Next page"
                   className="p-2 rounded-lg bg-secondary text-foreground disabled:opacity-50 disabled:cursor-not-allowed hover:bg-secondary/80 transition-colors"
                 >
                   <ChevronRight className="w-4 h-4" />

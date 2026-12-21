@@ -108,6 +108,8 @@ export function AppSidebar() {
       {/* Collapse Toggle */}
       <button
         onClick={() => setCollapsed(!collapsed)}
+        aria-label={collapsed ? 'Expand the menu' : 'Collapse the menu'}
+        title={collapsed ? 'Expand the menu' : 'Collapse the menu'}
         className="absolute -right-3 top-20 flex items-center justify-center w-6 h-6 rounded-full bg-secondary border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
       >
         {collapsed ? (
