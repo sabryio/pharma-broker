@@ -3,7 +3,7 @@ import { AlertCircle, Check, Loader2, X } from 'lucide-react'
 import { DashboardLayout } from '@/components/layout/dashboard-layout'
 import { useAuditEvents } from '@/hooks/use-audit-events'
 import { useStats } from '@/hooks/use-stats'
-import { describeAction, describeSubject } from '@/lib/audit'
+import { describeEvent } from '@/lib/audit'
 import { formatDateTime } from '@/lib/format'
 
 export const Route = createFileRoute('/supervision')({
@@ -105,8 +105,7 @@ function Supervision() {
                   <tr>
                     <th className="px-4 py-3 font-medium">When</th>
                     <th className="px-4 py-3 font-medium">Who</th>
-                    <th className="px-4 py-3 font-medium">What</th>
-                    <th className="px-4 py-3 font-medium">Note</th>
+                    <th className="px-4 py-3 font-medium">What happened</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -118,13 +117,7 @@ function Supervision() {
                       <td className="px-4 py-3">
                         {event.actor_name ?? <span className="text-muted-foreground">the system</span>}
                       </td>
-                      <td className="px-4 py-3">
-                        <div>{describeAction(event.action)}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {describeSubject(event.subject_type, event.subject_id)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted-foreground">{event.detail ?? '—'}</td>
+                      <td className="px-4 py-3">{describeEvent(event)}</td>
                     </tr>
                   ))}
                 </tbody>
