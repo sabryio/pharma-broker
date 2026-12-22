@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-type="software" data-radius="soft" data-buttons="solid" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PharmaBridge: متوفر ومحتاج في لوحة واحدة</title>
+<meta name="description" content="PharmaBridge يقرأ رسائل مجموعات الصيدليات، يفهم مين عنده الدوا ومين محتاجه، ويعرضهم في لوحة واحدة.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PharmaBridge: متوفر ومحتاج في لوحة واحدة">
+<meta property="og:description" content="يقرأ رسائل مجموعات الصيدليات ويعرض المتوفر والمطلوب في لوحة واحدة.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#ffffff">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #ffffff; --p-surface: #f4f4f4; --p-ink: #111111; --p-muted: #5c5c5c;
+  --p-accent: #1a4be0; --p-accent-ink: #ffffff; --p-action: #1a4be0; --p-action-ink: #ffffff;
+  --p-inv-bg: #111111; --p-inv-surface: #1c1c1c; --p-inv-ink: #f7f7f7; --p-inv-muted: #b4b4b4;
+  --p-inv-accent: #ffffff; --p-inv-accent-ink: #111111; --p-inv-action: #ffffff; --p-inv-action-ink: #111111;
+  --font-display: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --display-weight: 500;
+  --display-tracking: 0;
+  --display-tracking-xl: 0;
+  --ly-scale: 1;
+}
+
+  /* section height follows the content, not a fixed screen (Main, 15 Dec): the kit gives every
+     section height: var(--h,1)*100svh. Overridden here so the page reads continuously and the
+     rhythm follows the content. The hero keeps its own screen. */
+  main > section.section { height: auto !important; min-height: 0 !important; }
+  main > section.section > .wrap { height: auto !important; }
+  footer.closing { height: auto !important; min-height: 0 !important; }
+  footer.closing > .wrap { height: auto !important; }
+  footer.closing .closing__links { margin-top: clamp(48px, 9vh, 112px); }
+</style>
+<style>
+  /* the capture in the hero: the app's own screen, full width of the wrap, fading into the page at its foot */
+  .hero__window { width: 100% !important; max-width: none !important; margin: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+  .shot { display: block; width: 100%; height: auto; border: 1px solid #e3e3e3; border-radius: 12px; box-shadow: 0 30px 60px -40px rgb(0 0 0 / .35); }
+  .hero__window .shot { -webkit-mask-image: linear-gradient(#000 82%, transparent); mask-image: linear-gradient(#000 82%, transparent); }
+  .section .shot { -webkit-mask-image: linear-gradient(#000 90%, transparent); mask-image: linear-gradient(#000 90%, transparent); }
+  .pair { display: grid; gap: var(--s-5); }
+  @media (min-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .fact-row { display: grid; gap: var(--s-4); margin-top: var(--s-5); }
+  @media (min-width: 768px) { .fact-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .hero--centred .hero__c .hero__lead { color: var(--p-ink); }
+  .fact-row b { display: block; font: 500 28px/1.2 var(--font-display); }
+  .fact-row span { color: var(--p-muted); }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">تخطَّ إلى المحتوى</a>
+    <a class="nav__logo" href="#top">PharmaBridge</a>
+    <nav class="nav__links" aria-label="القائمة">
+      <div class="nav__item"><a class="nav__link" href="#board">اللوحة</a></div>
+      
+      <div class="nav__item"><a class="nav__link" href="#groups">المجموعات</a></div>
+      <div class="nav__item"><a class="nav__link" href="#questions">أسئلة</a></div>
+    </nav>
+    <div class="nav__actions"><a class="btn btn--primary" href="#board">اعرض اللوحة</a></div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="القائمة"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" id="campaign" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#board"><span>تطبيق واحد على جهازك</span><span class="muted">يقرأ مجموعاتك كما هي</span></a>
+        <h1 id="hero-h">لوحة الصيدليات للمتوفر والمطلوب</h1>
+        <p class="hero__lead">يقرأ PharmaBridge رسائل مجموعات الصيدليات، ويعرف من لديه الدواء ومن يحتاجه، ويعرض الاثنين جنبًا إلى جنب في لوحة واحدة مع عدد المطابقات. ويظهر تحت كل دواء في اللوحة اسم المجموعة التي جاءت منها الرسالة.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="#board">اعرض اللوحة<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#groups">المجموعات</a></div>
+      </div>
+      <div class="hero__window">
+        <img class="shot" src="shots/board-ar.png" alt="لوحة PharmaBridge: بطاقات المتوفر والمطلوب لنفس الدواء، مع عدد المطابقات والمجموعة التي جاءت منها الرسالة" width="1440" height="900">
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="board" aria-labelledby="board-h">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <h2 id="board-h">نفس اللوحة بالوضع الليلي</h2>
+        <p class="t-lead">تعمل اللوحة في الوضعين، وتبقى البطاقة واحدة في كليهما: اسم الدواء، والكمية، وتاريخ الانتهاء، وعدد المطابقات، والمجموعة التي جاءت منها الرسالة.</p>
+      </div>
+      <img class="shot" src="shots/board-ar-dark-crop.png" alt="لوحة PharmaBridge في الوضع الليلي: نفس البطاقات والعدادات على خلفية داكنة" width="1440" height="900" loading="lazy">
+    </div>
+  </section>
+
+  <section class="section" id="groups" aria-labelledby="groups-h">
+    <div class="wrap">
+      <div class="section-head section-head--split">
+        <h2 id="groups-h">من أين تأتي الرسائل، وبأي لغة</h2>
+        <p class="t-lead">أنت تختار المجموعات التي تُقرأ، ولكل مجموعة عدد رسائلها وحالتها. وتتحول الواجهة كلها من العربية إلى الإنجليزية دون أن تتغير الشاشة. والمجموعة هي محادثة واتساب التي تقرأها الصيدلية بالفعل: موردون يعرضون ما لديهم، وصيادلة يطلبون ما يحتاجون. وتحتفظ البطاقة باسم المجموعة، ليستطيع من يعمل على اللوحة فتح المحادثة والتحقق من العرض قبل أي اتصال.</p>
+      </div>
+      <div class="pair">
+        <img class="shot" src="shots/groups-ar-crop.png" alt="شاشة المجموعات بالعربي: خمس مجموعات تجريبية بعدد رسائلها وحالتها" width="1440" height="900" loading="lazy">
+        <img class="shot" src="shots/groups-en-crop.png" alt="نفس شاشة المجموعات بالإنجليزي، من اليمين للشمال" width="1440" height="900" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="questions" aria-labelledby="questions-h">
+    <div class="wrap">
+      <div class="section-head"><h2 id="questions-h">أسئلة قبل أن تبدأ</h2></div>
+      <div class="faq">
+        <div class="faq__item">
+          <h3>كيف يقرأ مجموعات واتساب؟</h3>
+          <p>عبر whatsclaw، الذي يربط رقم واتساب واحدًا ويرسل الرسائل إلى التطبيق، دون حاجة إلى تسجيل في Business API.</p>
+        </div>
+        <div class="faq__item">
+          <h3>هل يفهم العربية المصرية؟</h3>
+          <p>نعم. يعرف صيغ العرض والطلب مثل «متوفر» و«محتاج»، والكمية، وتاريخ الانتهاء، والخصم، وقد تحمل الرسالة الواحدة أكثر من دواء.</p>
+        </div>
+        <div class="faq__item">
+          <h3>أين تُخزَّن الرسائل؟</h3>
+          <p>في قاعدة بيانات التطبيق على جهازك، وتبقى الرسالة الأصلية مرفقة بالبطاقة.</p>
+        </div>
+        <div class="faq__item">
+          <h3>هل الواجهة بالعربية؟</h3>
+          <p>نعم، عربية كاملة من اليمين إلى الشمال، ومعها الإنجليزية إن أردت التبديل.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head"><h2 id="close-h">اربط مجموعة واحدة وشاهد اللوحة</h2></div>
+      <a class="btn btn--primary btn--xl btn--wide" href="#board">اعرض اللوحة<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-6 stack-5"><a class="footer__mark" href="#top">PharmaBridge</a></div>
+        <div class="span-3 start-7 footer__col"><h4>الصفحة</h4><ul><li><a href="#campaign">اللوحة</a></li><li><a href="#groups">المجموعات</a></li><li><a href="#questions">أسئلة</a></li></ul></div>
+      </div>
+      <div class="footer__legal"><span>PharmaBridge، صفحة عربية</span><span>٢٠٢٦</span></div>
+    </div>
+  </div>
+</footer>
+<script type="module" src="assets/system.js"></script>
+</body>
+</html>
