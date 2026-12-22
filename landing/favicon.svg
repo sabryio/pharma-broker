@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="PharmaBridge">
+  <rect width="32" height="32" rx="7" fill="#1a4be0"/>
+  <text x="16" y="17" text-anchor="middle" dominant-baseline="central"
+        font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
+        font-weight="700" font-size="24" letter-spacing="-0.5" fill="#ffffff">P</text>
+</svg>
