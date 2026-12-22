@@ -99,6 +99,25 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### The landing page, and why a root `landing/` is safe (2026-12-22)
+
+`landing/` at the repo root carries the PharmaBridge page (Arabic default, English beside it) and the
+five captures. Source only: nothing deploys or publishes it, and which design is served is the owner's
+call. It is the same page family as campclaw's and whatsclaw's, filed in each project's own repo so a
+page with no home cannot be deleted as never published.
+
+**Nothing builds this folder**, checked rather than assumed, because a landing page that bloats an image
+or ships inside the app would be a worse outcome than no page at all:
+- `docker-compose.yaml` builds only from `context: ./server` and `context: ./frontend`.
+- `server/Dockerfile.rewrite` copies `.` inside `/build`, which is the `server/` directory;
+  `frontend/Dockerfile.rewrite` copies `frontend/` and puts only `/app/dist` in the runtime image.
+- `frontend/package.json` is `"private": true`, no Taskfile target zips or packages the tree, and
+  `contract/` would pack only its own directory.
+
+So no ignore file is needed and none was added. What the pages still want is a favicon: all three link
+`favicon.svg` and the trimmed copies dropped it, so each 404s on its tab icon until one is added per
+repo. The captures are older than the current build on purpose, and `landing/README.md` says so.
+
 ### Quantity is kept, shown, and not scored (2026-12-21)
 
 The reader already extracted it: `quantity`, `unit` and `quantity_text` are on every reading, next to the
