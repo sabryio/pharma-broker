@@ -198,6 +198,14 @@ pub async fn run(
 
     let mut added = 0;
     let mut considered = 0;
+    // Pairs the shop's own dictionary ruled out before the model ever saw them, and why. A refusal
+    // that is not said out loud is a pair silently missing, which is the thing this count exists to
+    // prevent; the reasons travel with it so the screen can name the two medications.
+    let mut refused = 0;
+    let mut refusals: Vec<serde_json::Value> = Vec::new();
+    // The reasons are capped rather than unbounded: a run over a large table could refuse hundreds of
+    // pairs, and a screen cannot read them anyway. The count stays exact.
+    const REFUSALS_KEPT: usize = 50;
     // A pairing the table already holds, found because the insert was refused rather than because the
     // run remembered the table. Its own number, because "already paired" is a fact about the data and
     // "skipped" is a fact about the decoder, and one number for both says nothing.
@@ -210,9 +218,37 @@ pub async fn run(
         let open: Vec<&Request> = requests
             .iter()
             .filter(|request| {
-                !existing
+                if existing
                     .iter()
                     .any(|matched| matched.offer_id == offer.id && matched.request_id == request.id)
+                {
+                    return false;
+                }
+
+                // Refused before the model is asked, not after: a pair the shop's dictionary has
+                // already ruled out is never offered, so there is nothing to post-process and nothing
+                // for the model to overrule.
+                if let Some((left, right)) = crate::services::aliases::different_masters(
+                    &canonical,
+                    &offer.medication_name,
+                    &request.medication_name,
+                ) {
+                    refused += 1;
+
+                    if refusals.len() < REFUSALS_KEPT {
+                        refusals.push(serde_json::json!({
+                            "offer_id": offer.id,
+                            "request_id": request.id,
+                            "reason": format!(
+                                "{left} and {right} are two different medications in the shop's own dictionary, so this pair was never offered to the model"
+                            ),
+                        }));
+                    }
+
+                    return false;
+                }
+
+                true
             })
             .collect();
 
@@ -294,6 +330,10 @@ pub async fn run(
         // What the decoder refused, by table. Empty is the normal answer; a number here means the run
         // paired less than the open posts and the screen must say so rather than read as complete.
         "skipped": skipped,
+        // Pairs the curated dictionary ruled out before the model was asked, with the two medication
+        // names each time, so a reviewer can see why a candidate never appeared.
+        "refused": refused,
+        "refusals": refusals,
     })))
 }
 

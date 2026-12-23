@@ -501,7 +501,26 @@ export const contract = {
       ),
     run: oc
       .meta(openapi({ method: 'POST', path: '/api/matches/run' }))
-      .output(z.object({ added: z.number().int(), considered: z.number().int(), failed: z.number().int() })),
+      .output(
+        z.object({
+          added: z.number().int(),
+          considered: z.number().int(),
+          failed: z.number().int(),
+          // Pairs the shop's own dictionary ruled out before the model was asked, with the two
+          // medication names each time: a pair that silently never appears is worse than one refused
+          // out loud.
+          refused: z.number().int().optional(),
+          refusals: z
+            .array(
+              z.object({
+                offer_id: z.number().int(),
+                request_id: z.number().int(),
+                reason: z.string(),
+              }),
+            )
+            .optional(),
+        }),
+      ),
     review: oc
       .meta(openapi({ method: 'PATCH', path: '/api/matches/{match}' }))
       .input(MatchReviewInput.extend({ match: z.coerce.number().int().positive() }))

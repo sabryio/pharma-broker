@@ -1289,6 +1289,194 @@ async fn a_curated_spelling_is_what_tells_the_matcher_two_posts_are_one_medicati
     );
 }
 
+/// Two names the shop curated to two different medications are never offered to the model.
+///
+/// The safety floor under the model, and the reason it is not a rule engine: it fires only where the
+/// shop's own dictionary already says these are two medicines, so refusing honours the curation rather
+/// than guessing. Red if the filter is dropped - the model would be offered a pair the shop has already
+/// ruled out, and would pair it - and red if the refusal is not reported, because a pair that silently
+/// never appears is worse than one that is refused out loud.
+#[laravel::test]
+async fn a_pair_of_two_curated_medications_never_reaches_the_model(app: Application) {
+    let user = signed_in().await;
+
+    // Two medications the shop has named, and one spelling attached to the first.
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        for name in ["Augmentin", "لوسك"] {
+            tx.query(AssertSqlSafe(format!(
+                "insert into master_medications (name, created_at, updated_at) \
+                 values ('{name}', '2026-12-21T12:00:00Z', '2026-12-21T12:00:00Z')"
+            )))
+            .statement()
+            .await?;
+        }
+
+        tx.query(AssertSqlSafe(
+            "insert into medication_aliases (alias, master_medication_id, created_at, updated_at) \
+             select 'اوجمنتين', id, '2026-12-21T12:00:00Z', '2026-12-21T12:00:00Z' \
+             from master_medications where name = 'Augmentin'"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "concentration": "1جم", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "لوسك", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-310", "متوفر اوجمنتين 20 علبه سعر 95"),
+            ("wamid-311", "محتاج لوسك 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    // The model would pair them if it were asked. It is not asked.
+    let asked: std::sync::Arc<std::sync::atomic::AtomicUsize> =
+        std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let calls = std::sync::Arc::clone(&asked);
+    let _matcher = laravel::http::client::fake().with(
+        "*chat/completions*",
+        move |_request: &laravel::http::client::Request| {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+            json!({ "choices": [{ "message": { "content": json!([{ "post_id": request_id, "reason": "same drug" }]).to_string() } }] })
+                .to_string()
+        },
+    );
+
+    let body = app.post("/api/matches/run").acting_as(&user).await.assert_ok().json();
+
+    assert_eq!(
+        asked.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the model was asked about a pair the shop had already ruled out: {body}"
+    );
+    assert_eq!(body["added"], 0);
+    assert_eq!(body["refused"], 1, "the refusal is counted: {body}");
+
+    let reason = body["refusals"][0]["reason"].as_str().unwrap_or_default();
+    assert!(
+        reason.contains("Augmentin"),
+        "the refusal names the first medication: {reason}"
+    );
+    assert!(reason.contains("لوسك"), "the refusal names the second: {reason}");
+}
+
+/// A name nobody curated still goes to the model, because the model is what judges those.
+///
+/// The other half of the floor: the filter must not become a rule engine. Red if an uncurated name is
+/// treated as a different medication - the case the matcher exists for, two spellings nobody has taught
+/// the dictionary yet, would stop pairing.
+#[laravel::test]
+async fn an_uncurated_name_still_reaches_the_model(app: Application) {
+    let user = signed_in().await;
+
+    laravel::db::transaction(async |tx| {
+        use laravel::db::AssertSqlSafe;
+
+        tx.query(AssertSqlSafe(
+            "insert into master_medications (name, created_at, updated_at) \
+             values ('Augmentin', '2026-12-21T12:00:00Z', '2026-12-21T12:00:00Z')"
+                .to_owned(),
+        ))
+        .statement()
+        .await?;
+
+        Ok(())
+    })
+    .await
+    .unwrap();
+
+    {
+        let _reads = model_reads(&[
+            (
+                "متوفر",
+                json!({ "kind": "offer", "medication_name": "اوجمنتين", "confidence": 90 }),
+            ),
+            (
+                "محتاج",
+                json!({ "kind": "request", "medication_name": "فولتارين", "confidence": 88 }),
+            ),
+        ]);
+
+        for (id, text) in [
+            ("wamid-320", "متوفر اوجمنتين 20 علبه"),
+            ("wamid-321", "محتاج فولتارين 5 علب"),
+        ] {
+            let body = delivery(id, text);
+
+            app.post("/webhooks/whatsclaw")
+                .header("content-type", "application/json")
+                .header("x-whatsclaw-signature", signature(SECRET, &body))
+                .header("x-whatsclaw-timestamp", timestamp_now())
+                .body(body)
+                .await
+                .assert_status(202);
+        }
+
+        wait_for_count("offers", 1).await;
+        wait_for_count("requests", 1).await;
+    }
+
+    let request_id: i64 = laravel::db::transaction(async |tx| {
+        let rows = tx
+            .query(laravel::db::AssertSqlSafe("select id from requests limit 1".to_owned()))
+            .select()
+            .await?;
+
+        rows.first().expect("one request").try_get::<i64>("id")
+    })
+    .await
+    .unwrap();
+
+    let _matcher =
+        model_says(&json!([{ "post_id": request_id, "reason": "same drug, spelled differently" }]).to_string());
+
+    let body = app.post("/api/matches/run").acting_as(&user).await.assert_ok().json();
+
+    assert_eq!(body["refused"], 0, "nothing was refused: {body}");
+    assert_eq!(body["added"], 1, "the model decided, as it should: {body}");
+}
+
 /// Every decision a curator makes is on the record, with the words it was about.
 ///
 /// Red if a mutation stops recording: the assertion names the action, the subject and the detail, so a

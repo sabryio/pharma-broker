@@ -38,9 +38,13 @@ function strength(concentration: string | null | undefined): string {
  * (the window was empty), something was open and the model declined, or the model paired some. A
  * blank row would make all three look like a broken matcher.
  */
-function runSummary(added: number, considered: number, failed: number): string {
+export function runSummary(added: number, considered: number, failed: number, refused = 0): string {
   if (failed > 0 && added === 0) {
     return `Could not ask the model about ${failed} ${failed === 1 ? 'post' : 'posts'}, so nothing was paired. The model is unreachable or refused the reply - this is not the model saying no.`
+  }
+
+  if (considered === 0 && refused > 0) {
+    return `Nothing was offered to the model: ${refused} ${refused === 1 ? 'pair was' : 'pairs were'} between two different medications in the shop's dictionary, so ${refused === 1 ? 'it was' : 'they were'} ruled out before asking.`
   }
 
   if (considered === 0) {
@@ -51,7 +55,11 @@ function runSummary(added: number, considered: number, failed: number): string {
     return `Nothing found yet: the model looked at ${considered} open ${considered === 1 ? 'post' : 'posts'} and paired none of them.`
   }
 
-  return `Paired ${added} ${added === 1 ? 'pairing' : 'pairings'} out of ${considered} open ${considered === 1 ? 'post' : 'posts'}.`
+  const paired = `Paired ${added} ${added === 1 ? 'pairing' : 'pairings'} out of ${considered} open ${considered === 1 ? 'post' : 'posts'}.`
+
+  return refused > 0
+    ? `${paired} ${refused} ${refused === 1 ? 'pair was' : 'pairs were'} never offered: two different medications in the shop's dictionary.`
+    : paired
 }
 
 function Matches() {
@@ -59,7 +67,12 @@ function Matches() {
   const { data, isLoading, error } = useMatches({ page, perPage: PER_PAGE })
   const run = useRunMatcher()
   const review = useReviewMatch()
-  const [lastRun, setLastRun] = useState<{ added: number; considered: number; failed: number } | null>(null)
+  const [lastRun, setLastRun] = useState<{
+    added: number
+    considered: number
+    failed: number
+    refused?: number
+  } | null>(null)
   const [prices, setPrices] = useState<Record<number, string>>({})
 
   const matches = data?.matches ?? NO_MATCHES
@@ -86,7 +99,7 @@ function Matches() {
     run.mutate(undefined, {
       onSuccess: (result) => {
         setLastRun(result)
-        toast.success(runSummary(result.added, result.considered, result.failed))
+        toast.success(runSummary(result.added, result.considered, result.failed, result.refused ?? 0))
         setPage(1)
       },
       onError: (failure) => toast.error(failure instanceof Error ? failure.message : 'The matcher failed'),
@@ -115,7 +128,11 @@ function Matches() {
               Offers and requests the model has paired, with the reason it gave
               {data && data.total > 0 && <span className="ml-2 text-teal">({data.total} total)</span>}
             </p>
-            {lastRun && <p className="mt-1 text-sm text-muted-foreground">{runSummary(lastRun.added, lastRun.considered, lastRun.failed)}</p>}
+            {lastRun && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {runSummary(lastRun.added, lastRun.considered, lastRun.failed, lastRun.refused ?? 0)}
+              </p>
+            )}
           </div>
           <Button onClick={onRun} disabled={run.isPending}>
             {run.isPending ? (

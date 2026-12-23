@@ -69,6 +69,28 @@ pub async fn canonical_names() -> laravel::Result<HashMap<String, String>> {
     Ok(canonical)
 }
 
+/// The curated medication a name belongs to, when the shop has curated it - by its own name or by a
+/// spelling it attached to that name. `None` means nothing in the dictionary mentions this name, which
+/// is different from "curated to itself": the matcher is allowed to judge an uncurated name, and is not
+/// allowed to overrule a shop that has said two names are two different medicines.
+pub fn curated<'a>(canonical: &'a HashMap<String, String>, name: &str) -> Option<&'a str> {
+    canonical.get(&spelling(name)).map(String::as_str)
+}
+
+/// Two names the shop has curated to two different medications, with both canonical names.
+///
+/// This is the safety floor under the model, not a rule engine: it fires only where the shop's own
+/// dictionary already says these are two different medicines, so refusing is honouring the curation
+/// rather than guessing. An uncurated name never reaches it - it resolves to nothing, not to a
+/// different master - which is what keeps the "same drug, two spellings nobody curated yet" case with
+/// the model, where it belongs.
+pub fn different_masters(canonical: &HashMap<String, String>, left: &str, right: &str) -> Option<(String, String)> {
+    let left = curated(canonical, left)?;
+    let right = curated(canonical, right)?;
+
+    (left != right).then(|| (left.to_owned(), right.to_owned()))
+}
+
 /// The curated name for `name`, or the name itself when nothing curates it.
 pub fn resolve(canonical: &HashMap<String, String>, name: &str) -> String {
     canonical

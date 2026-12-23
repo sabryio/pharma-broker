@@ -99,6 +99,42 @@ message, so a button that typed one in by hand would create a row with no messag
 same lie a seeded decision tells the audit feed. They were removed, not wired, and that is the
 resolution.
 
+### A pair the shop's dictionary ruled out is never offered to the model (2026-12-23)
+
+The finding that made this necessary: nothing refused a pair whose two sides are different medications.
+The deleted weighted design compared medications, so that mistake was impossible by construction; the
+matcher offered every open request as a candidate whatever it was for, and the only check on the model's
+answer was that the post it named had been offered. A reviewer was the only guard.
+
+The floor, and why it is not the rule engine the product rules out. Sabry's standing decision is that
+the model reads the post and decides, with no hand-written rules and no post-processing. This does not
+contradict that: it fires only when **both** names resolve to **two different curated masters**, which
+means the shop has already said, in its own dictionary, that these are two different medicines.
+Refusing there honours the curation rather than adding a heuristic, and it cannot refuse the case the
+matcher exists for - an uncurated name resolves to nothing, not to a different master, so two spellings
+nobody has taught the dictionary still reach the model and are still the model's to judge.
+
+Three properties, each a case:
+- **It refuses before the model is asked**, so there is nothing to post-process and nothing for the
+  model to overrule. `a_pair_of_two_curated_medications_never_reaches_the_model` counts the model's own
+  calls and asserts zero, then asserts `refused: 1` and that the reason names both medications. Red if
+  the filter goes: the model is asked and pairs them (`added: 1`).
+- **It does not become a rule engine.** `an_uncurated_name_still_reaches_the_model` proves an uncurated
+  name still goes to the model and still pairs. Red if uncurated names are treated as their own
+  medication - the refusal fires and `added` is 0.
+- **The refusal is said out loud**, with its reason, the way the other run counts are: `refused` and
+  `refusals[] {offer_id, request_id, reason}` in the run's answer, and the screen's sentence reports it
+  - "Nothing was offered to the model: 3 pairs were between two different medications in the shop's
+  dictionary" rather than "nothing was open to compare", which reads as an empty shop. Three vitest
+  cases hold the sentence, including that it says nothing when nothing was refused.
+
+The reasons are capped at fifty per run with the count kept exact, because a large table could refuse
+hundreds and a screen cannot read them.
+
+Not built, and on the record as the escape hatch: asking the model to justify a cross-medication pair
+and recording it as a flagged pairing rather than a silent one. It is a second change, and doing both at
+once would make it impossible to tell which one refused what.
+
 ### The landing page, and why a root `landing/` is safe (2026-12-22)
 
 `landing/` at the repo root carries the PharmaBridge page (Arabic default, English beside it) and the

@@ -44,8 +44,19 @@ export async function getMatches(
   }
 }
 
-/** Ask the model to pair the open posts. Answers how many pairs it added and how many it offered. */
-export async function runMatcher(): Promise<{ added: number; considered: number; failed: number }> {
+/**
+ * Ask the model to pair the open posts. Answers how many pairs it added, how many it offered, and how
+ * many it never offered because the shop's dictionary says the two sides are different medications.
+ */
+export interface MatchRunResult {
+  added: number
+  considered: number
+  failed: number
+  refused?: number
+  refusals?: { offer_id: number; request_id: number; reason: string }[]
+}
+
+export async function runMatcher(): Promise<MatchRunResult> {
   return contract().matches.run()
 }
 
