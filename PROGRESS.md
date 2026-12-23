@@ -443,6 +443,25 @@ session - and a button that cannot act is the thing the header's own comment say
   and what it could not read. If the knob or the number is wanted back, that is a fact to build, not a
   figure to render.
 
+  **Amended 2026-12-21, and again 2026-12-23 for the part that changed.** Two of those three losses were
+  answered without bringing the weights back. Reproducibility came from the record: `matches` carries
+  the exact question the model was asked, its reply verbatim, the model and a prompt version
+  (`match-v1`), and the review queue shows them behind a disclosure - so a pair *is* reproducible from
+  the data now, by reading what it was shown and what it said, which is what a shop asks when it wants
+  to know why two posts are together. The paragraph above still says otherwise and is kept as written
+  because that is what was true when it was written.
+  What is still gone, and stays gone by decision: determinism (two runs of the same model are not the
+  same function, so no number could have promised it) and the knob (the curated dictionary and the
+  priority list stand in for it by changing the input rather than the score).
+  And one thing the replacement does not guarantee that the deleted rule did, found while answering
+  this and not written down anywhere until now: **nothing refuses a pair whose two sides are different
+  medications.** The old rule compared medications, so that mistake was impossible by construction; the
+  matcher now offers every open request as a candidate whatever it is for, and the only check on the
+  model's answer is that the post it names was among them. A reviewer is the guard, which is the real
+  reason the record had to live beside the pairing. Making it a rule again is a decision - refusing a
+  cross-medication pair would also refuse the pair the curated dictionary has not learned yet - so it
+  is named here rather than built.
+
 - The fast-check property test: the property was right, the generator was wrong. `fc.date()` can
   produce an Invalid Date and `.toISOString()` threw inside the generator, so it failed on roughly
   one run in three. Fixed with `{ noInvalidDate: true }`; six consecutive runs green, whole suite 43.
